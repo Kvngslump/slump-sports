@@ -2,3 +2,5 @@ app/.local/
 .local/
 *.feed.json
 *.feed.json.gz
+__pycache__/
+*.pyc
