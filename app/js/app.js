@@ -16,6 +16,7 @@ const state = {
   slip: Array.isArray(saved.slip) ? saved.slip : [],
   slipPayout: typeof saved.slipPayout === "string" ? saved.slipPayout : "",
   stake: typeof saved.stake === "number" && saved.stake > 0 ? saved.stake : 1,
+  slipType: saved.slipType === "flex" ? "flex" : "power",
   playerKey: null,
   sheet: null,
   feed: null,
@@ -29,7 +30,7 @@ function persist() {
   try {
     localStorage.setItem(UI_KEY, JSON.stringify({
       sport: state.sport, book: state.book, market: state.market,
-      slip: state.slip, slipPayout: state.slipPayout, stake: state.stake,
+      slip: state.slip, slipPayout: state.slipPayout, stake: state.stake, slipType: state.slipType,
     }));
   } catch { /* optional */ }
   try { localStorage.setItem(PAY_KEY, JSON.stringify(userPayouts)); } catch { /* optional */ }
@@ -289,9 +290,15 @@ function renderSlip() {
       <div class="row"><span>Multiplier used</span><b>${mult == null ? "—" : Lib.esc(fmtMult(mult))}</b></div>
       <div class="row"><span>EV if that payout is real</span><b class="${ev == null ? "" : ev >= 0 ? "good" : "bad"}">${Lib.esc(evTxt)}</b></div>
     </div>
+    <div class="slip-save">
+      <div class="seg" role="group" aria-label="Slip type">${["power", "flex"].map((t) => `<button type="button" class="chip ${state.slipType === t ? "on" : ""}" data-slip-type="${t}">${t === "power" ? "Power" : "Flex"}</button>`).join("")}</div>
+      <div class="field" style="margin:0"><label for="slip-stake">Stake ($)</label><input id="slip-stake" inputmode="decimal" value="${Lib.esc(state.stake)}" /></div>
+    </div>
     <div class="actions">
+      <button type="button" class="primary" data-save-slip ${n ? "" : "disabled"}>Save to tracker</button>
       <button type="button" class="ghost" data-clear-slip ${n ? "" : "disabled"}>Clear</button>
     </div>
+    <p class="note">Saving keeps the slip on this phone only (Tracker). It does not place anything or touch your sheet.</p>
     <p class="note">${table && table.note ? Lib.esc(table.note) + " " : ""}${["Onyx Odds", "Chalkboard", "Kalshi"].includes(state.book) && fromTable == null ? `${Lib.esc(state.book)} has no payout table in the feed — type what the app shows.` : ""}</p>`;
 }
 function fmtMult(v) { return Number.isInteger(v) ? `${v}×` : `${v}×`; }
@@ -338,7 +345,7 @@ const MORE = () => [
   ["slip", "🧾", "Slip Builder", "Onyx Odds default · type the payout"],
   ["settings", "⚙️", "Settings", "GitHub token, reload board, rules"],
 ];
-const SOON = ["Tracker", "Ask", "Model check", "Trends", "Cheat sheets", "Calculators"];
+const SOON = ["Ask", "Model check", "Trends", "Cheat sheets", "Calculators"];
 function renderMore() {
   return `${topbar("More")}
     <div class="page-head"><h2>More</h2></div>
@@ -421,6 +428,10 @@ function render() {
   else body = renderBoard();
   root.innerHTML = body + nav() + filtersSheet();
   if (state.screen === "lab" && window.Lab && state.feed) Lab.bind(App);
+  const scr = window.Views && Views.screens[state.screen];
+  if (scr && scr.bind && state.feed) scr.bind(App);
+  const stake = document.getElementById("slip-stake");
+  if (stake) stake.addEventListener("change", (e) => { const v = parseFloat(String(e.target.value).replace(/[$,\s]/g, "")); if (Lib.num(v) != null && v > 0) state.stake = v; persist(); render(); });
   const search = document.getElementById("board-search");
   if (search) {
     search.addEventListener("input", (e) => { state.search = e.target.value; persist(); render(); const el = document.getElementById("board-search"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } });
@@ -446,9 +457,11 @@ function toggleLeg(propId, side) {
 function onClick(e) {
   const lt = e.target.closest("[data-lab-tab],[data-lab-side],[data-lab-sz],[data-lab-win],[data-lab-mate]");
   if (lt && window.Lab && Lab.onClick(lt, App)) return;
+  const tt = window.Tracker && e.target.closest(Tracker.SEL);
+  if (tt && Tracker.onClick(tt, App)) return;
   const vt = window.Views && e.target.closest(Views.SEL);
   if (vt && Views.onClick(vt, App)) return;
-  const t = e.target.closest("[data-open-lab],[data-open-player],[data-go],[data-set-sport],[data-set-market],[data-set-book],[data-toggle-leg],[data-open-sheet],[data-close-sheet],[data-save-token],[data-clear-token],[data-refresh-feed],[data-clear-slip]");
+  const t = e.target.closest("[data-open-lab],[data-open-player],[data-go],[data-set-sport],[data-set-market],[data-set-book],[data-toggle-leg],[data-open-sheet],[data-close-sheet],[data-save-token],[data-clear-token],[data-refresh-feed],[data-clear-slip],[data-save-slip],[data-slip-type]");
   if (!t) return;
   if (t.dataset.openLab) { location.hash = `#/lab/${encodeURIComponent(t.dataset.openLab)}`; return; }
   if (t.dataset.openPlayer) { go("player", t.dataset.openPlayer); return; }
@@ -464,6 +477,14 @@ function onClick(e) {
   }
   if (t.dataset.openSheet) { state.sheet = t.dataset.openSheet; render(); return; }
   if ("closeSheet" in t.dataset) { state.sheet = null; render(); return; }
+  if (t.dataset.slipType) { state.slipType = t.dataset.slipType; persist(); render(); return; }
+  if (t.dataset.saveSlip != null) {
+    if (!window.Tracker) return;
+    const typed = Lib.num(parseFloat(String(state.slipPayout).replace(/x$/i, "").trim()));
+    const saved = Tracker.saveFromSlip(App, { type: state.slipType, stake: state.stake, mult: typed });
+    toast(saved ? `Saved ${saved.id} to the tracker.` : "Nothing to save.");
+    return;
+  }
   if (t.dataset.clearSlip != null) { state.slip = []; persist(); render(); return; }
   if (t.dataset.saveToken != null) { saveTokenAndLoad(); return; }
   if (t.dataset.clearToken != null) { Feed.setToken(""); state.status = "Token cleared on this device."; toast("Token cleared."); render(); return; }

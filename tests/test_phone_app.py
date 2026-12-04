@@ -177,6 +177,58 @@ def main():
         clean(page)
         shot(page, "iphone-line-movement-nfl.png")
 
+        # Tracker: save the slip with a typed payout, grade by hand, import sheet, backup and restore
+        nav(page, "Slip")
+        page.fill("#slip-payout", "3")
+        page.locator("#slip-payout").blur()
+        page.wait_for_timeout(200)
+        page.fill("#slip-stake", "2")
+        page.locator("#slip-stake").blur()
+        page.wait_for_timeout(200)
+        tap_center(page, page.locator("[data-save-slip]"))
+        nav(page, "More")
+        tap_center(page, page.locator(".menu-item", has_text="Tracker"))
+        page.wait_for_selector("[data-tk-open]")
+        text = clean(page)
+        assert "Slips W-L-P" in text and "0-0-0" in text
+        tap_center(page, page.locator("[data-tk-open]").first)
+        for i in range(page.locator("[data-tk-res$='|hit']").count()):
+            tap_center(page, page.locator("[data-tk-res$='|hit']").nth(i))
+        text = clean(page)
+        assert "1-0-0" in text and "$4.00" in text, "an all-hit slip at 3x on $2 should net $4.00"
+        shot(page, "iphone-tracker-slip.png", full=True)
+        tap_center(page, page.locator("[data-tk-import]"))
+        text = clean(page)
+        assert "Imported" in text and "sheet snapshot" in text
+        tap_center(page, page.locator("[data-tk-grade]"))
+        clean(page)
+        shot(page, "iphone-tracker.png")
+        n_before = page.evaluate("() => JSON.parse(localStorage.getItem('slump.ledger')).length")
+        with page.expect_download() as dl:
+            tap_center(page, page.locator("[data-tk-backup]"))
+        backup = Path("/tmp/gb48-phone/tracker-backup-test.json")
+        dl.value.save_as(str(backup))
+        data = __import__("json").loads(backup.read_text())
+        assert data["kind"] == "tracker-backup" and len(data["slips"]) == n_before
+        assert "token" not in backup.read_text().lower().replace("tokens", "")
+        page.evaluate("() => localStorage.setItem('slump.ledger', '[]')")
+        page.evaluate("() => window.SlumpApp.render()")
+        page.locator("[data-tk-restore=merge]").set_input_files(str(backup))
+        page.wait_for_function(f"() => JSON.parse(localStorage.getItem('slump.ledger')).length === {n_before}")
+        text = clean(page)
+        assert f"Merged {n_before} new slip" in text
+        page.locator("[data-tk-restore=merge]").set_input_files(str(backup))
+        page.wait_for_timeout(300)
+        assert "Merged 0 new slip" in clean(page)
+        shot(page, "iphone-tracker-restored.png")
+        bad = Path("/tmp/gb48-phone/not-a-backup.json"); bad.write_text("hello")
+        page.locator("[data-tk-restore=merge]").set_input_files(str(bad))
+        page.wait_for_timeout(300)
+        assert "not a tracker backup" in clean(page)
+
+        # stale "(your text)" price labels are renamed to the book
+        assert page.evaluate("() => window.SlumpApp.state.feed.props.every(p => Object.values(p.sides||{}).every(s => !s || !/your text/i.test(s.price_label||'')))")
+
         nav(page, "More")
         tap_center(page, page.locator(".menu-item", has_text="Settings"))
         text = clean(page)

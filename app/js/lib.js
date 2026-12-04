@@ -17,6 +17,22 @@ const SHORT = {
 function sportEnabled(id) { return ENABLED_SPORTS.includes(String(id || "").toUpperCase()); }
 function appEnabled(name) { return ENABLED_APPS.includes(String(name || "Underdog").trim() || "Underdog"); }
 
+/* Older feeds tag the book's own price as "(your text)" (a grader label for typed picks). The price is the
+   book's; name the book instead. Fixed at the source in sportstool-app; this covers feeds built before that. */
+const YOUR_TEXT = /\s*\(your text\)\s*$/i;
+function relabelPrices(p) {
+  if (!p || !p.sides) return p;
+  let changed = false;
+  const sides = {};
+  for (const [k, s] of Object.entries(p.sides)) {
+    if (s && typeof s.price_label === "string" && YOUR_TEXT.test(s.price_label)) {
+      sides[k] = { ...s, price_label: s.price_label.replace(YOUR_TEXT, ` (${p.line_source || p.source || "Underdog"})`) };
+      changed = true;
+    } else sides[k] = s;
+  }
+  return changed ? { ...p, sides } : p;
+}
+
 function filterFeed(f) {
   if (!f || typeof f !== "object") return f;
   const keep = (x) => sportEnabled(x && x.sport) && appEnabled((x && (x.line_source || x.source)) || "Underdog");
@@ -24,7 +40,7 @@ function filterFeed(f) {
   return {
     ...f,
     sports: (f.sports || []).filter(sportEnabled),
-    props: (f.props || []).filter((x) => keep(x) && !isPaused(x)),
+    props: (f.props || []).filter((x) => keep(x) && !isPaused(x)).map(relabelPrices),
     games: (f.games || []).filter((x) => sportEnabled(x && x.sport)),
     players: f.players ? pick(f.players) : f.players,
     injuries: f.injuries ? pick(f.injuries) : f.injuries,

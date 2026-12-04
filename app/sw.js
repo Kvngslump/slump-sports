@@ -1,6 +1,6 @@
 /* Offline shell only. Never cache the private board feed or a token. */
 "use strict";
-const SHELL = "slump-app-shell-v3";
+const SHELL = "slump-app-shell-v4";
 const ASSETS = [
   "./",
   "./index.html",
@@ -10,6 +10,7 @@ const ASSETS = [
   "./js/feed.js",
   "./js/lab.js",
   "./js/views.js",
+  "./js/tracker.js",
   "./js/app.js",
   "../icons/logo_192.png",
   "../icons/logo_180.png",

@@ -236,3 +236,14 @@ b.mv { color: var(--blue-3); }
 .gm-model { padding: 0 12px 12px; font-size: 12px; color: var(--muted); }
 .game-more { padding: 0 12px 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 @media (min-width: 800px) { .list { padding: 0 20px 16px; grid-template-columns: 1fr 1fr; } .game { margin: 0 20px 12px; } }
+
+/* Tracker */
+.tk-leg { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.tk-leg .txt b { display: block; font-size: 14px; } .tk-leg .txt small { color: var(--muted); font-size: 12px; }
+.tk-leg small .good { color: var(--good); } .tk-leg small .bad { color: var(--bad); }
+.tk-res { display: flex; gap: 6px; } .tk-res .chip { flex: 1; padding: 0 8px; }
+.tk-file { display: grid; place-items: center; min-height: 44px; cursor: pointer; color: var(--text); font-size: 14px; text-align: center; }
+.ghost:disabled { opacity: .5; }
+.slip-save { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: end; margin: 0 16px 12px; }
+.seg { display: flex; gap: 6px; }
+.rc-score.good { color: var(--good); } .rc-score.bad { color: var(--bad); } .rc-score.dim { color: var(--muted); }
