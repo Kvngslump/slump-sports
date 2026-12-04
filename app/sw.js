@@ -1,11 +1,12 @@
 /* Offline shell only. Never cache the private board feed or a token. */
 "use strict";
-const SHELL = "slump-app-shell-v7";
+const SHELL = "slump-app-shell-v8";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
   "./css/app.css",
+  "./css/desktop.css",
   "./js/lib.js",
   "./js/feed.js",
   "./js/lab.js",
@@ -15,6 +16,11 @@ const ASSETS = [
   "./js/ask.js",
   "./js/analysis.js",
   "./js/tools.js",
+  "./js/desktop/core.js",
+  "./js/desktop/shrink.js",
+  "./js/desktop/research.js",
+  "./js/desktop/boardtable.js",
+  "./js/bridge.js",
   "./js/app.js",
   "../icons/logo_192.png",
   "../icons/logo_180.png",

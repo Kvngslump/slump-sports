@@ -83,6 +83,8 @@ def main():
 
         # Prop Lab: graph, shots, teammates, similar
         nav(page, "Prop Lab")
+        page.wait_for_selector(".rs-tfs", timeout=8000)   # Research (desktop filters) is the first tab
+        tap_center(page, page.locator("[data-lab-tab='graph']"))
         try:
             page.wait_for_selector(".lab-graph", timeout=8000)
         except Exception:
@@ -420,10 +422,11 @@ def main():
         shot(page, "iphone-settings.png")
 
         nav(page, "Board")
-        tap_center(page, page.locator("button", has_text="Filters"))
-        page.wait_for_selector(".sheet")
+        tap_center(page, page.locator(".filters-row [data-tbl-open]"))
+        page.wait_for_selector(".tbl-drawer")
         shot(page, "iphone-filters.png")
-        tap_center(page, page.locator(".sheet button", has_text="Done"))
+        tap_center(page, page.locator("[data-tbl-close]").first)
+        tap_center(page, page.locator("[data-board-view='cards']"))
         ctx.close()
 
         desk = browser.new_context(**DESKTOP)

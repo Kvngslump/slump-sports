@@ -173,6 +173,7 @@ function renderBoard() {
   const mk = marketsFor(sportProps);
   const cards = playerCards(idx);
   const sports = Lib.ENABLED_SPORTS.filter((s) => s === state.sport || (f.props || []).some((p) => p.sport === s) || s === "MLB");
+  const tableView = !!(window.Bridge && Bridge.ui.tblView);
   return `${topbar("Board")}
     <p class="disclaimer">Projections and the game model have not beaten the market. Treat them as unproven. Analysis only — nothing is placed. Hit % is guarded 5–85%.</p>
     <div class="chips" role="tablist" aria-label="Sport">
@@ -180,14 +181,18 @@ function renderBoard() {
     </div>
     <div class="filters-row">
       <input class="search" id="board-search" type="search" placeholder="Search a player" value="${Lib.esc(state.search)}" />
-      <button type="button" class="ghost" data-open-sheet="filters" style="flex:0 0 auto;min-width:44px">Filters</button>
+      <button type="button" class="ghost" data-tbl-open="1" style="flex:0 0 auto;min-width:44px">Filters</button>
     </div>
-    <div class="chips" aria-label="Market">
+    <div class="seg board-view" role="tablist" aria-label="Board view">
+      <button type="button" class="${tableView ? "" : "on"}" data-board-view="cards" aria-pressed="${!tableView}">Cards</button>
+      <button type="button" class="${tableView ? "on" : ""}" data-board-view="table" aria-pressed="${tableView}">Table</button>
+    </div>
+    ${tableView ? Bridge.boardTable(f, state.sport) : `<div class="chips" aria-label="Market">
       ${mk.slice(0, 12).map((m) => `<button type="button" class="chip ${state.market === m ? "on" : ""}" data-set-market="${Lib.esc(m)}">${m === "Popular" ? "Popular" : Lib.esc(Lib.statShort(m))}</button>`).join("")}
     </div>
     <p class="sub">${cards.length} players · each card is that player's best ${state.market === "Popular" ? "" : Lib.esc(Lib.statShort(state.market)) + " "}pick by score · prices only where real</p>
     ${cards.length ? `<div class="grid">${cards.slice(0, 80).map((p) => cardHtml(p, f)).join("")}</div>`
-      : `<div class="empty"><b>${state.sport === "MLB" ? "MLB is out of season on this board" : "No picks in this market"}</b>data unavailable or nothing matches these filters.</div>`}`;
+      : `<div class="empty"><b>${state.sport === "MLB" ? "MLB is out of season on this board" : "No picks in this market"}</b>data unavailable or nothing matches these filters.</div>`}`}`;
 }
 
 function recentLog(pl, stat) {
@@ -458,25 +463,6 @@ function nav() {
   </nav>`;
 }
 
-function filtersSheet() {
-  if (state.sheet !== "filters") return "";
-  const mk = marketsFor((state.feed && state.feed.props || []).filter((p) => p.sport === state.sport));
-  return `<div class="sheet-bg" data-close-sheet></div>
-    <div class="sheet" role="dialog" aria-label="Filters">
-      <div class="handle"></div>
-      <h3>Filters</h3>
-      <p class="page-sub" style="margin:0 0 8px">Sport</p>
-      <div class="chips" style="padding:0 0 12px">
-        ${Lib.ENABLED_SPORTS.map((s) => `<button type="button" class="chip ${state.sport === s ? "on" : ""}" data-set-sport="${s}">${s}</button>`).join("")}
-      </div>
-      <p class="page-sub" style="margin:0 0 8px">Market</p>
-      <div class="chips" style="padding:0 0 12px;flex-wrap:wrap">
-        ${mk.map((m) => `<button type="button" class="chip ${state.market === m ? "on" : ""}" data-set-market="${Lib.esc(m)}">${m === "Popular" ? "Popular" : Lib.esc(Lib.statShort(m))}</button>`).join("")}
-      </div>
-      <button type="button" class="primary" style="width:100%" data-close-sheet>Done</button>
-    </div>`;
-}
-
 function render() {
   routeFromHash();
   const root = document.getElementById("app");
@@ -488,7 +474,7 @@ function render() {
   else if (state.screen === "more") body = renderMore();
   else if (window.Views && Views.screens[state.screen]) body = state.feed || Views.screens[state.screen].noFeed ? `${topbar(Views.screens[state.screen].title)}${Views.screens[state.screen].render(App)}` : renderNeedFeed();
   else body = renderBoard();
-  root.innerHTML = body + nav() + filtersSheet();
+  root.innerHTML = body + nav();
   if (state.screen === "lab" && window.Lab && state.feed) Lab.bind(App);
   const scr = window.Views && Views.screens[state.screen];
   if (scr && scr.bind && state.feed) scr.bind(App);
@@ -542,7 +528,7 @@ function onClick(e) {
   if (tt && Tracker.onClick(tt, App)) return;
   const vt = window.Views && e.target.closest(Views.SEL);
   if (vt && Views.onClick(vt, App)) return;
-  const t = e.target.closest("[data-open-lab],[data-open-player],[data-go],[data-set-sport],[data-set-market],[data-set-book],[data-toggle-leg],[data-open-sheet],[data-close-sheet],[data-save-token],[data-clear-token],[data-refresh-feed],[data-clear-slip],[data-save-slip],[data-slip-type],[data-toggle-gl],[data-pay-edit],[data-pay-save],[data-pay-clear],[data-pay-close]");
+  const t = e.target.closest("[data-open-lab],[data-open-player],[data-go],[data-set-sport],[data-set-market],[data-set-book],[data-toggle-leg],[data-open-sheet],[data-close-sheet],[data-board-view],[data-save-token],[data-clear-token],[data-refresh-feed],[data-clear-slip],[data-save-slip],[data-slip-type],[data-toggle-gl],[data-pay-edit],[data-pay-save],[data-pay-clear],[data-pay-close]");
   if (!t) return;
   if (t.dataset.openLab) { location.hash = `#/lab/${encodeURIComponent(t.dataset.openLab)}`; return; }
   if (t.dataset.openPlayer) { go("player", t.dataset.openPlayer); return; }
@@ -556,6 +542,7 @@ function onClick(e) {
     toggleLeg(spec.slice(0, i), spec.slice(i + 1));
     return;
   }
+  if (t.dataset.boardView) { Bridge.setView(t.dataset.boardView === "table"); render(); return; }
   if (t.dataset.openSheet) { state.sheet = t.dataset.openSheet; render(); return; }
   if ("closeSheet" in t.dataset) { state.sheet = null; render(); return; }
   if (t.dataset.toggleGl) { toggleGl(t.dataset.toggleGl); return; }

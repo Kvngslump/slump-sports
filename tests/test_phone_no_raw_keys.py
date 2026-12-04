@@ -22,7 +22,9 @@ with sync_playwright() as pw:
     feed = json.load(open(Path(__file__).resolve().parents[1] / 'app' / '.local' / 'feed.json'))
     for sport in ["NBA", "NFL"]:
         p.evaluate(f"()=>{{SlumpApp.state.sport='{sport}';SlumpApp.state.market='Popular';location.hash='#/board';SlumpApp.render()}}"); p.wait_for_timeout(300); grab(p, f"board {sport}")
-        p.locator("[data-open-sheet]").first.click(); p.wait_for_timeout(200); grab(p, f"filters {sport}"); p.evaluate("()=>{SlumpApp.state.sheet=null;SlumpApp.render()}")
+        p.locator(".filters-row [data-tbl-open]").first.click(); p.wait_for_timeout(300); grab(p, f"table settings {sport}")
+        p.locator("[data-tbl-close]").first.click(); p.wait_for_timeout(200); grab(p, f"table {sport}")
+        p.locator("[data-board-view='cards']").first.click(); p.wait_for_timeout(200)
     # player pages for each underscore stat
     seen = set()
     for pr in feed['props']:
@@ -35,8 +37,9 @@ with sync_playwright() as pw:
             if ab.count(): ab.click(); p.wait_for_timeout(300); grab(p, f"ask {pr['stat']}")
     for r in ["slip","lab","more","settings","picks","games","moves","tracker","ask","modelcheck","trends","cheats","calc"]:
         p.evaluate(f"()=>location.hash='#/{r}'"); p.wait_for_timeout(350); grab(p, r)
-    for sel in ["[data-lab-tab=shots]","[data-lab-tab=mates]","[data-lab-tab=similar]"]:
-        p.evaluate("()=>location.hash='#/lab'"); p.wait_for_timeout(300)
+    for sel in ["[data-lab-tab=research]", "[data-rs-sheet='1']", "[data-lab-tab=graph]", "[data-lab-tab=shots]","[data-lab-tab=mates]","[data-lab-tab=similar]"]:
+        p.evaluate("()=>{location.hash='#/lab'; Bridge.ui.rsSheet=false; SlumpApp.render()}"); p.wait_for_timeout(300)
+        if sel.startswith("[data-rs-sheet") and p.locator("[data-lab-tab=research]").count(): p.locator("[data-lab-tab=research]").first.click(); p.wait_for_timeout(300)
         if p.locator(sel).count(): p.locator(sel).first.click(); p.wait_for_timeout(300); grab(p, "lab "+sel)
     for sp in ["NBA","NFL"]:
         p.evaluate("()=>location.hash='#/games'"); p.wait_for_timeout(300)

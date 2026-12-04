@@ -24,11 +24,12 @@
   const PILLS = [["cs", "C&S", "Spotup"], ["lt10", "<10 ft", null], ["pullup", "Pull Up", null]];
   const FILL = { tough: "rgba(239,68,68,.42)", soft: "rgba(34,197,94,.40)", mid: "rgba(191,219,254,.30)" };
   const MUTED = "rgba(255,255,255,.08)";
-  const TABS = [["graph", "Graph"], ["shots", "Shots"], ["mates", "Teammates"], ["similar", "Similar"]];
+  // "Research" is the desktop 1.5.6 prop page (filters, alt-line slider) run unchanged through bridge.js.
+  const TABS = [["research", "Research"], ["graph", "Graph"], ["shots", "Shots"], ["mates", "Teammates"], ["similar", "Similar"]];
 
   const ls = (() => { try { return JSON.parse(localStorage.getItem("slump.lab") || "{}"); } catch { return {}; } })();
   const lab = {
-    propId: ls.propId || null, side: ls.side === "under" ? "under" : "over", tab: TABS.some((t) => t[0] === ls.tab) ? ls.tab : "graph",
+    propId: ls.propId || null, side: ls.side === "under" ? "under" : "over", tab: TABS.some((t) => t[0] === ls.tab) ? ls.tab : "research",
     sz: ls.sz === "opp" ? "opp" : "player", win: [5, 10, 20].includes(ls.win) ? ls.win : 10, with: [], without: [],
   };
   function save() {
@@ -275,7 +276,8 @@
     const gp = s ? L.guard(s.prob) : null;
     const inSlip = app.state.slip.some((l) => l.propId === p.id && l.side === lab.side);
     let body = "";
-    if (lab.tab === "shots") body = tabShots(feed, p);
+    if (lab.tab === "research") body = window.Bridge ? window.Bridge.research(feed, p, lab.side) : `<div class="empty">${UNAVAILABLE}</div>`;
+    else if (lab.tab === "shots") body = tabShots(feed, p);
     else if (lab.tab === "mates") body = tabMates(feed, p);
     else if (lab.tab === "similar") body = tabSimilar(feed, p);
     else body = tabGraph(feed, p);
@@ -304,7 +306,7 @@
   }
 
   function onClick(t, app) {
-    if (t.dataset.labTab) { lab.tab = t.dataset.labTab; app.render(); return true; }
+    if (t.dataset.labTab) { lab.tab = t.dataset.labTab; if (window.Bridge) window.Bridge.ui.rsSheet = false; app.render(); return true; }
     if (t.dataset.labSide) { lab.side = t.dataset.labSide; app.render(); return true; }
     if (t.dataset.labSz) { lab.sz = t.dataset.labSz; app.render(); return true; }
     if (t.dataset.labWin) { lab.win = Number(t.dataset.labWin); app.render(); return true; }
