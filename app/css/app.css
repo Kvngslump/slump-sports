@@ -265,3 +265,33 @@ b.mv { color: var(--blue-3); }
 .ai-bullet { padding-left: 14px; position: relative; margin: 3px 0; } .ai-bullet::before { content: "•"; position: absolute; left: 2px; color: var(--blue-2); }
 .ai-para { margin: 4px 0; }
 .settings-card .good { color: var(--good); } .settings-card .bad { color: var(--bad); }
+
+/* Tools: model check, trends, cheat sheets, calculators */
+.mc-bars { display: flex; align-items: flex-end; gap: 4px; height: 150px; padding: 4px 0 0; }
+.mc-col { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+.mc-col .pair { flex: 1; display: flex; align-items: flex-end; gap: 2px; }
+.mc-col .pair i { flex: 1; display: block; border-radius: 3px 3px 0 0; min-height: 2px; }
+.mc-col .pred { background: #3b82f6; } .mc-col .act { background: #bfdbfe; }
+.mc-col .lab { font-size: 9px; color: var(--muted); text-align: center; line-height: 1.2; padding-top: 4px; overflow: hidden; }
+.tl-group { margin: 2px 0 0; } .tl-group > small { display: block; margin: 6px 16px 0; color: var(--dim); font-size: 11px; font-weight: 700; }
+.tr-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px; margin: 0 12px 10px; }
+.tr-top { display: flex; justify-content: space-between; align-items: center; }
+.tr-rate { font-size: 22px; }
+.link-btn { background: none; border: 0; color: var(--text); font-weight: 800; font-size: 15px; padding: 0; min-height: 44px; text-align: left; }
+.tr-sub { font-size: 12px; color: var(--muted); } .tr-text { font-size: 13.5px; margin: 4px 0 6px; }
+.tr-bar { height: 6px; border-radius: 3px; background: #111; overflow: hidden; } .tr-bar i { display: block; height: 100%; background: var(--blue-2); }
+.cs-list { margin: 0 12px; display: grid; gap: 8px; }
+.cs-row { display: flex; gap: 10px; justify-content: space-between; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 4px 12px; }
+.cs-main { min-width: 0; } .cs-right { text-align: right; flex: 0 0 auto; } .cs-right b { display: block; font-size: 13px; } .cs-right small { color: var(--muted); font-size: 11px; }
+.calc-in { display: block; margin: 0 0 8px; } .calc-in span { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+.calc-in input { width: 100%; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: #0a0a0a; color: var(--text); padding: 0 12px; font-size: 16px; }
+.calc-out { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.calc-out > div { background: #0a0a0a; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; min-width: 0; }
+.calc-out span { display: block; font-size: 10.5px; color: var(--dim); font-weight: 700; } .calc-out b { font-size: 15px; } .calc-out b.good { color: var(--good); } .calc-out b.bad { color: var(--bad); }
+.calc-card .chips { padding: 4px 0; flex-wrap: wrap; overflow: visible; }
+.settings-card .log { margin: 0; }
+
+.pay-row { display: grid; grid-template-columns: 62px 74px 1fr; gap: 6px; align-items: center; margin-bottom: 6px; font-size: 13px; }
+.pay-row input { min-width: 0; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: #0a0a0a; color: var(--text); padding: 0 8px; font-size: 16px; }
+.gl-add { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
+.gl-add .chip { min-height: 44px; font-size: 13px; }

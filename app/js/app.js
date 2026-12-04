@@ -16,6 +16,7 @@ const state = {
   slip: Array.isArray(saved.slip) ? saved.slip : [],
   slipPayout: typeof saved.slipPayout === "string" ? saved.slipPayout : "",
   stake: typeof saved.stake === "number" && saved.stake > 0 ? saved.stake : 1,
+  payEdit: false,
   slipType: saved.slipType === "flex" ? "flex" : "power",
   playerKey: null,
   sheet: null,
@@ -247,28 +248,82 @@ function renderPlayer() {
     ${recentLog(pl, mainStat)}`;
 }
 
+function gameById(id) { return (state.feed && state.feed.games || []).find((g) => g.id === id) || null; }
 function slipLegs() {
   const f = state.feed;
   const out = [];
   for (const l of state.slip) {
+    if (l.gl) {
+      const g = gameById(l.gl);
+      const v = Lib.gameLegView(g, l);
+      if (v) out.push({ ...l, g, v, prob: null, text: v.label, key: `${l.gl}|${l.market}|${l.side}` });
+      continue;
+    }
     const p = (f && f.props || []).find((x) => x.id === l.propId);
     if (!p || !p.sides || !p.sides[l.side]) continue;
     const s = p.sides[l.side];
-    out.push({ ...l, p, s, prob: s.prob, text: Lib.pickText(p, l.side) });
+    out.push({ ...l, p, s, prob: s.prob, text: Lib.pickText(p, l.side), key: `${p.id}|${l.side}` });
   }
   return out;
+}
+
+const PAY_SIZES = [2, 3, 4, 5, 6, 7, 8];
+const posNum = (v) => { const x = Number(String(v == null ? "" : v).replace(/x$/i, "").trim()); return Number.isFinite(x) && x > 0 ? x : null; };
+// "3:2.25, 2:1.25" -> {"3": 2.25, "2": 1.25}; hits must be 1..n; bad parts are dropped.
+function parseFlex(text, n) {
+  const out = {};
+  String(text || "").split(/[,;]/).forEach((part) => {
+    const m = part.match(/^\s*(\d+)\s*[:=]\s*([\d.]+)\s*x?\s*$/i);
+    if (!m) return;
+    const h = Number(m[1]), v = posNum(m[2]);
+    if (h >= 1 && h <= n && v != null) out[String(h)] = v;
+  });
+  return Object.keys(out).length ? out : null;
+}
+function tableFromForm(vals) {
+  const power = {}, flex = {};
+  PAY_SIZES.forEach((n) => {
+    const p = posNum(vals[`power-${n}`]); if (p != null) power[String(n)] = p;
+    const f = parseFlex(vals[`flex-${n}`], n); if (f) flex[String(n)] = f;
+  });
+  if (!Object.keys(power).length && !Object.keys(flex).length) return null;
+  return { power: Object.keys(power).length ? power : null, flex: Object.keys(flex).length ? flex : null, updated: new Date().toISOString() };
+}
+function payoutEditorHtml(book) {
+  const u = userPayouts[book] || {};
+  const feedT = state.feed && state.feed.payouts && state.feed.payouts[book];
+  const flexText = (n) => { const f = u.flex && u.flex[String(n)]; return f ? Object.entries(f).map(([h, m]) => `${h}:${m}`).join(", ") : ""; };
+  const ph = (n) => (feedT && feedT.power && feedT.power[String(n)] != null ? `feed: ${feedT.power[String(n)]}` : "e.g. 3");
+  const fph = (n) => { const f = feedT && feedT.flex && feedT.flex[String(n)]; return f ? `feed: ${Object.entries(f).map(([h, m]) => `${h}:${m}`).join(", ")}` : "hits:pays, e.g. 3:2.25, 2:1.25"; };
+  return `<div class="settings-card" id="pay-editor">
+    <h3>${Lib.esc(book)} payout table</h3>
+    <p>Type what ${Lib.esc(book)} pays, read off your own slips. Leave a box empty if you don't know it. Nothing is guessed. Saved on this phone only; a table you type here is used instead of the feed's.</p>
+    ${PAY_SIZES.map((n) => `<div class="pay-row"><b>${n} picks</b>
+      <input inputmode="decimal" aria-label="${n} picks all-hit multiplier" data-pay-field="power-${n}" value="${Lib.esc(u.power && u.power[String(n)] != null ? u.power[String(n)] : "")}" placeholder="${Lib.esc(ph(n))}">
+      <input aria-label="${n} picks flex payouts" data-pay-field="flex-${n}" value="${Lib.esc(flexText(n))}" placeholder="${Lib.esc(fph(n))}"></div>`).join("")}
+    <div class="actions" style="padding:8px 0 0"><button type="button" class="primary" data-pay-save>Save table</button>
+      <button type="button" class="ghost" data-pay-clear ${userPayouts[book] ? "" : "disabled"}>Clear mine</button>
+      <button type="button" class="ghost" data-pay-close>Close</button></div></div>`;
 }
 
 function renderSlip() {
   const legs = slipLegs();
   const table = Lib.payoutTable(state.feed, state.book, userPayouts);
   const n = legs.length;
-  let typed = Lib.num(parseFloat(String(state.slipPayout).replace(/x$/i, "").trim()));
-  const fromTable = Lib.powerMult(table, n);
+  const typed = Lib.num(parseFloat(String(state.slipPayout).replace(/x$/i, "").trim()));
+  const flexMode = state.slipType === "flex";
+  const flexPays = table && table.flex ? table.flex[String(n)] : null;
+  const fromTable = flexMode ? (flexPays ? Lib.num(flexPays[String(n)]) : null) : Lib.powerMult(table, n);
   const mult = typed != null ? typed : fromTable;
-  const chance = Lib.independentChance(legs.map((l) => ({ prob: l.prob })));
-  const ev = chance != null && mult != null ? chance * mult - 1 : null;
+  const hasGame = legs.some((l) => l.gl);
+  const chance = hasGame ? null : Lib.independentChance(legs.map((l) => ({ prob: l.prob })));
+  let ev = null;
+  if (chance != null && mult != null) {
+    if (flexMode && flexPays && typed == null) { const ex = Lib.flexExpected(legs.map((l) => l.prob), flexPays); ev = ex == null ? null : ex - 1; }
+    else ev = chance * mult - 1;
+  }
   const evTxt = ev == null ? "—" : `${ev >= 0 ? "+" : ""}${(ev * 100).toFixed(0)}%`;
+  const feedless = ["Onyx Odds", "Chalkboard", "Kalshi"].includes(state.book);
   return `${topbar("Slip")}
     <p class="disclaimer">Type the multiplier your app shows. Payouts are never invented. Combined chance assumes independent legs and is unproven. Analysis only — nothing is placed.</p>
     <div class="page-head"><h2>Slip Builder</h2></div>
@@ -276,13 +331,17 @@ function renderSlip() {
     <div class="book-grid">
       ${Lib.ENABLED_APPS.map((b) => `<button type="button" class="book ${state.book === b ? "on" : ""}" data-set-book="${Lib.esc(b)}">${Lib.esc(b)}</button>`).join("")}
     </div>
-    ${legs.length ? legs.map((l) => `<div class="leg">
+    ${legs.length ? legs.map((l) => l.gl ? `<div class="leg">
+        <div class="txt"><div class="name">${Lib.esc(l.text)}</div>
+          <div class="meta">${Lib.esc(l.g.game)} · game line · chance — (type the payout) ${l.v.prob != null ? `· game model ${Lib.esc(Lib.pct(Lib.guard(l.v.prob), 0))} (unproven, not used below)` : ""}</div></div>
+        <button type="button" class="rm" data-toggle-gl="${Lib.esc(l.key)}" aria-label="Remove">×</button>
+      </div>` : `<div class="leg">
         <div class="txt"><div class="name">${Lib.esc(l.text)}</div>
           <div class="meta">hit ${Lib.esc(Lib.pct(Lib.guard(l.prob), 0))} guarded · score ${l.s.score != null ? Lib.esc(l.s.score) : "—"}</div></div>
-        <button type="button" class="rm" data-toggle-leg="${Lib.esc(l.p.id)}|${l.side}" aria-label="Remove">×</button>
-      </div>`).join("") : `<div class="empty"><b>No legs yet</b>Open a player from the board and tap More or Less.</div>`}
+        <button type="button" class="rm" data-toggle-leg="${Lib.esc(l.key)}" aria-label="Remove">×</button>
+      </div>`).join("") : `<div class="empty"><b>No legs yet</b>Open a player from the board and tap More or Less, or add a spread / total from Game Lines.</div>`}
     <div class="field">
-      <label for="slip-payout">Payout your ${Lib.esc(state.book)} slip shows (×). ${fromTable != null && typed == null ? `Saved table has ${fromTable}× for ${n} legs — confirm or type over it.` : "Leave blank if you have not looked it up."}</label>
+      <label for="slip-payout">Payout your ${Lib.esc(state.book)} slip shows (×). ${fromTable != null && typed == null ? `Your table has ${fromTable}× for ${n} legs — confirm or type over it.` : "Leave blank if you have not looked it up."}</label>
       <input id="slip-payout" inputmode="decimal" placeholder="${fromTable != null ? fromTable : "e.g. 6"}" value="${Lib.esc(state.slipPayout)}" />
     </div>
     <div class="summary">
@@ -291,6 +350,7 @@ function renderSlip() {
       <div class="row"><span>Multiplier used</span><b>${mult == null ? "—" : Lib.esc(fmtMult(mult))}</b></div>
       <div class="row"><span>EV if that payout is real</span><b class="${ev == null ? "" : ev >= 0 ? "good" : "bad"}">${Lib.esc(evTxt)}</b></div>
     </div>
+    ${hasGame ? `<p class="note">A game-line leg has no chance in this summary, so the all-hit chance and EV show “—”. The multiplier is only what you typed.</p>` : ""}
     <div class="slip-save">
       <div class="seg" role="group" aria-label="Slip type">${["power", "flex"].map((t) => `<button type="button" class="chip ${state.slipType === t ? "on" : ""}" data-slip-type="${t}">${t === "power" ? "Power" : "Flex"}</button>`).join("")}</div>
       <div class="field" style="margin:0"><label for="slip-stake">Stake ($)</label><input id="slip-stake" inputmode="decimal" value="${Lib.esc(state.stake)}" /></div>
@@ -299,10 +359,12 @@ function renderSlip() {
       <button type="button" class="primary" data-save-slip ${n ? "" : "disabled"}>Save to tracker</button>
       <button type="button" class="ghost" data-clear-slip ${n ? "" : "disabled"}>Clear</button>
     </div>
+    <div class="actions" style="padding-top:0"><button type="button" class="ghost" data-pay-edit>${userPayouts[state.book] ? "Edit my payout table" : "Type a payout table"}</button></div>
+    ${state.payEdit ? payoutEditorHtml(state.book) : ""}
     <p class="note">Saving keeps the slip on this phone only (Tracker). It does not place anything or touch your sheet.</p>
-    <p class="note">${table && table.note ? Lib.esc(table.note) + " " : ""}${["Onyx Odds", "Chalkboard", "Kalshi"].includes(state.book) && fromTable == null ? `${Lib.esc(state.book)} has no payout table in the feed — type what the app shows.` : ""}</p>`;
+    <p class="note">${table && table.note ? Lib.esc(table.note) + " " : ""}${table && table.user ? "Using the table you typed. " : ""}${feedless && !table ? `${Lib.esc(state.book)} has no payout table in the feed — type what the app shows, or type a table above.` : ""}</p>`;
 }
-function fmtMult(v) { return Number.isInteger(v) ? `${v}×` : `${v}×`; }
+function fmtMult(v) { return `${v}×`; }
 
 function renderSettings() {
   const cached = state.feed ? `Board ${state.feed.board_date || "—"} · prices ${Lib.etStamp(state.feed.price_refreshed || state.feed.built_et)}` : "No board loaded yet.";
@@ -347,12 +409,10 @@ const MORE = () => [
   ["slip", "🧾", "Slip Builder", "Onyx Odds default · type the payout"],
   ["settings", "⚙️", "Settings", "GitHub token, reload board, rules"],
 ];
-const SOON = ["Model check", "Trends", "Cheat sheets", "Calculators"];
 function renderMore() {
   return `${topbar("More")}
     <div class="page-head"><h2>More</h2></div>
-    <div class="menu">${MORE().map(([id, ic, label, sub]) => `<button type="button" class="menu-item" data-go="${id}"><span class="mi-ic">${ic}</span><span class="mi-txt"><b>${label}</b><small>${sub}</small></span><span class="mi-go">›</span></button>`).join("")}</div>
-    <p class="note">Coming next on the phone app: ${SOON.join(", ")}. Until then they are on the Streamlit site and the desktop app.</p>`;
+    <div class="menu">${MORE().map(([id, ic, label, sub]) => `<button type="button" class="menu-item" data-go="${id}"><span class="mi-ic">${ic}</span><span class="mi-txt"><b>${label}</b><small>${sub}</small></span><span class="mi-go">›</span></button>`).join("")}</div>`;
 }
 
 function renderNeedFeed() {
@@ -426,7 +486,7 @@ function render() {
   else if (state.screen === "settings") body = renderSettings();
   else if (state.screen === "lab") body = renderLab();
   else if (state.screen === "more") body = renderMore();
-  else if (window.Views && Views.screens[state.screen]) body = state.feed ? `${topbar(Views.screens[state.screen].title)}${Views.screens[state.screen].render(App)}` : renderNeedFeed();
+  else if (window.Views && Views.screens[state.screen]) body = state.feed || Views.screens[state.screen].noFeed ? `${topbar(Views.screens[state.screen].title)}${Views.screens[state.screen].render(App)}` : renderNeedFeed();
   else body = renderBoard();
   root.innerHTML = body + nav() + filtersSheet();
   if (state.screen === "lab" && window.Lab && state.feed) Lab.bind(App);
@@ -458,16 +518,31 @@ function toggleLeg(propId, side) {
   render();
 }
 
+function toggleGl(spec) {
+  const parts = spec.split("|"); const side = parts.pop(), market = parts.pop(), gl = parts.join("|");
+  const i = state.slip.findIndex((l) => l.gl === gl && l.market === market && l.side === side);
+  if (i >= 0) state.slip.splice(i, 1);
+  else {
+    // one side per market of a game: replace the other side
+    state.slip = state.slip.filter((l) => !(l.gl === gl && l.market === market));
+    state.slip.push({ gl, market, side });
+  }
+  persist();
+  render();
+}
+
 function onClick(e) {
   const lt = e.target.closest("[data-lab-tab],[data-lab-side],[data-lab-sz],[data-lab-win],[data-lab-mate]");
   if (lt && window.Lab && Lab.onClick(lt, App)) return;
+  const tl = window.Tools && e.target.closest(Tools.SEL);
+  if (tl && Tools.onClick(tl, App)) return;
   const at = window.Ask && e.target.closest(Ask.SEL);
   if (at && Ask.onClick(at, App)) return;
   const tt = window.Tracker && e.target.closest(Tracker.SEL);
   if (tt && Tracker.onClick(tt, App)) return;
   const vt = window.Views && e.target.closest(Views.SEL);
   if (vt && Views.onClick(vt, App)) return;
-  const t = e.target.closest("[data-open-lab],[data-open-player],[data-go],[data-set-sport],[data-set-market],[data-set-book],[data-toggle-leg],[data-open-sheet],[data-close-sheet],[data-save-token],[data-clear-token],[data-refresh-feed],[data-clear-slip],[data-save-slip],[data-slip-type]");
+  const t = e.target.closest("[data-open-lab],[data-open-player],[data-go],[data-set-sport],[data-set-market],[data-set-book],[data-toggle-leg],[data-open-sheet],[data-close-sheet],[data-save-token],[data-clear-token],[data-refresh-feed],[data-clear-slip],[data-save-slip],[data-slip-type],[data-toggle-gl],[data-pay-edit],[data-pay-save],[data-pay-clear],[data-pay-close]");
   if (!t) return;
   if (t.dataset.openLab) { location.hash = `#/lab/${encodeURIComponent(t.dataset.openLab)}`; return; }
   if (t.dataset.openPlayer) { go("player", t.dataset.openPlayer); return; }
@@ -483,6 +558,19 @@ function onClick(e) {
   }
   if (t.dataset.openSheet) { state.sheet = t.dataset.openSheet; render(); return; }
   if ("closeSheet" in t.dataset) { state.sheet = null; render(); return; }
+  if (t.dataset.toggleGl) { toggleGl(t.dataset.toggleGl); return; }
+  if (t.dataset.payEdit != null) { state.payEdit = true; render(); return; }
+  if (t.dataset.payClose != null) { state.payEdit = false; render(); return; }
+  if (t.dataset.payClear != null) { delete userPayouts[state.book]; state.payEdit = false; persist(); toast(`${state.book} table cleared.`); render(); return; }
+  if (t.dataset.paySave != null) {
+    const vals = {};
+    document.querySelectorAll("[data-pay-field]").forEach((el) => { vals[el.dataset.payField] = el.value; });
+    const tb = tableFromForm(vals);
+    if (tb) userPayouts[state.book] = tb; else delete userPayouts[state.book];
+    state.payEdit = false; persist();
+    toast(tb ? `${state.book} payout table saved.` : `Nothing typed, so no ${state.book} table was saved.`);
+    render(); return;
+  }
   if (t.dataset.slipType) { state.slipType = t.dataset.slipType; persist(); render(); return; }
   if (t.dataset.saveSlip != null) {
     if (!window.Tracker) return;
@@ -522,7 +610,8 @@ function applyFeed(feed, meta = {}) {
   state.source = meta.source || "";
   state.status = `Board ${feed.board_date || "—"} · ${(feed.props || []).length} props`;
   const still = new Set((feed.props || []).map((p) => p.id));
-  state.slip = state.slip.filter((l) => still.has(l.propId));
+  const gids = new Set((feed.games || []).map((g) => g.id));
+  state.slip = state.slip.filter((l) => (l.gl ? gids.has(l.gl) : still.has(l.propId)));
   persist();
   render();
 }
@@ -541,7 +630,7 @@ async function boot() {
   }
 }
 
-const App = { state, render, go, toggleLeg: (id, side) => toggleLeg(id, side) };
+const App = { state, render, go, userPayouts, slipLegs, toggleLeg: (id, side) => toggleLeg(id, side) };
 
 window.SlumpApp = {
   state, render, go, applyFeed, toggleLeg, boot, loadRemoteFeed,

@@ -70,7 +70,19 @@
   function bookLines(feed, g) {
     return (feed.props || []).filter((p) => GAME_STATS.has(p.stat) && p.sport === g.sport && p.game === g.game);
   }
-  function gameCard(feed, g) {
+  function glChips(app, g) {
+    const o = g.odds || {};
+    const on = (m, sd) => (app.state.slip || []).some((l) => l.gl === g.id && l.market === m && l.side === sd);
+    const chips = [];
+    const add = (m, sd, label) => chips.push(`<button type="button" class="chip ${on(m, sd) ? "on" : ""}" data-toggle-gl="${L.esc(g.id)}|${m}|${sd}" aria-pressed="${on(m, sd)}">${on(m, sd) ? "✓ " : "+ "}${L.esc(label)}</button>`);
+    const sh = L.num(o.spread_home);
+    if (sh != null) { add("spread", "away", `${g.away} ${signed(-sh)}`); add("spread", "home", `${g.home} ${signed(sh)}`); }
+    if (L.num(o.total) != null) { add("total", "over", `Over ${o.total}`); add("total", "under", `Under ${o.total}`); }
+    if (L.num(o.ml_away) != null) add("ml", "away", `${g.away} ML ${signed(o.ml_away)}`);
+    if (L.num(o.ml_home) != null) add("ml", "home", `${g.home} ML ${signed(o.ml_home)}`);
+    return chips.length ? `<h4 class="lab-h">Add a game line to your slip</h4><div class="gl-add">${chips.join("")}</div><p class="note" style="margin:0 0 8px">Game legs carry no chance in the slip summary. You type the payout your app shows.</p>` : "";
+  }
+  function gameCard(feed, g, app) {
     const t = g.teams || {};
     const o = g.odds || {};
     const sc = g.script || {};
@@ -105,6 +117,7 @@
           <div><span>Unproven</span><b>5–85%</b></div></div>` : `<p class="note">Game model: ${UNAV} for this game.</p>`}
         <div class="kv"><div><span>${L.esc((t.away || {}).abbr || "Away")} team total</span><b>${L.esc(L.fmt(tt.away_line))}</b><small>${L.esc(l10(tt.away_l10))}</small></div>
           <div><span>${L.esc((t.home || {}).abbr || "Home")} team total</span><b>${L.esc(L.fmt(tt.home_line))}</b><small>${L.esc(l10(tt.home_l10))}</small></div></div>
+        ${glChips(app, g)}
         ${lines.length ? `<h4 class="lab-h">Book lines on the board</h4><div class="log"><table><thead><tr><th>Line</th><th>Over</th><th>Under</th></tr></thead><tbody>
           ${lines.map((p) => `<tr><td>${L.esc(p.player)} ${L.esc(p.stat === "SPREAD" ? signed(p.line) : L.fmt(p.line))}<br><small style="color:var(--dim)">${L.esc(p.stat_name || p.stat)} · ${L.esc(p.line_source || "—")}</small></td>
             <td>${L.esc(amer(p.sides && p.sides.over && p.sides.over.price))}</td><td>${L.esc(amer(p.sides && p.sides.under && p.sides.under.price))}</td></tr>`).join("")}</tbody></table></div>` : ""}
@@ -122,7 +135,7 @@
     return `<div class="page-head"><h2>Game Lines</h2><span class="pill">unproven</span></div>
       <p class="page-sub">Spread, total and moneyline from the feed's odds. Game-model chances are guarded 5–85% and have not beaten the market. Tap a game for details.</p>
       <div class="chips">${(sports.length ? sports : L.ENABLED_SPORTS).map((s) => chip("data-gl-sport", s, v.glSport === s, s)).join("")}</div>
-      ${list.length ? list.map((g) => gameCard(feed, g)).join("") : `<div class="empty"><b>No ${L.esc(v.glSport || "")} games on this board</b>${UNAV}.</div>`}`;
+      ${list.length ? list.map((g) => gameCard(feed, g, app)).join("") : `<div class="empty"><b>No ${L.esc(v.glSport || "")} games on this board</b>${UNAV}.</div>`}`;
   }
 
   // ---------------- Line movement ----------------

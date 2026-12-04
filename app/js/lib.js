@@ -178,6 +178,42 @@ function powerMult(table, n) {
   return num(v);
 }
 
+const signedNum = (v) => (num(v) == null ? "—" : `${v > 0 ? "+" : ""}${v}`);
+/* A game-line leg ({market: spread|total|ml, side}) read from the game's own odds. The model read is
+   shown for information only; slips never use it for a combined chance. */
+function gameLegView(g, gl) {
+  if (!g || !gl) return null;
+  const o = g.odds || {}, pr = (g.script && g.script.probs) || {};
+  const sh = num(o.spread_home);
+  let label = null, prob = null, price = null, line = null;
+  if (gl.market === "spread" && sh != null) {
+    line = gl.side === "home" ? sh : -sh;
+    label = `${gl.side === "home" ? g.home : g.away} ${signedNum(line)}`;
+    if (num(pr.home_cover) != null) prob = gl.side === "home" ? pr.home_cover : 1 - pr.home_cover;
+  } else if (gl.market === "total" && num(o.total) != null) {
+    line = o.total;
+    label = `${g.away}/${g.home} ${gl.side === "over" ? "Over" : "Under"} ${o.total}`;
+    if (num(pr.over) != null) prob = gl.side === "over" ? pr.over : 1 - pr.over;
+  } else if (gl.market === "ml") {
+    price = gl.side === "home" ? num(o.ml_home) : num(o.ml_away);
+    if (price != null) label = `${gl.side === "home" ? g.home : g.away} ML ${signedNum(price)}`;
+    if (num(pr.home_win) != null) prob = gl.side === "home" ? pr.home_win : 1 - pr.home_win;
+  }
+  return label ? { label, line, price, prob: g.model_ok === false ? null : prob } : null;
+}
+/* Expected multiplier of a flex table when every leg has a chance: sum over hits of P(hits) * pays. */
+function flexExpected(probs, pays) {
+  if (!probs.length || !pays) return null;
+  let dist = [1];
+  for (const p0 of probs) {
+    const p = guard(p0); if (p == null) return null;
+    const nx = new Array(dist.length + 1).fill(0);
+    dist.forEach((v, k) => { nx[k] += v * (1 - p); nx[k + 1] += v * p; });
+    dist = nx;
+  }
+  return dist.reduce((a, v, k) => a + v * (num(pays[String(k)]) || 0), 0);
+}
+
 function independentChance(legs) {
   if (!legs.length) return null;
   let p = 1;
@@ -224,5 +260,5 @@ window.Lib = {
   GUARD_LO, GUARD_HI, ENABLED_SPORTS, ENABLED_APPS, SHORT,
   sportEnabled, appEnabled, filterFeed, text, esc, num, guard, pct, fmt, initials,
   statShort, sideLabel, hex, etTime, etStamp, etDateKey, dayBucket, bestSide, bestScore,
-  playerKeyOf, pickText, statValues, statTitle, injuryLines, gameNotes, styleNorm, isPaused, COMBOS, teamColor, hitLine, payoutTable, powerMult, independentChance, redact,
+  playerKeyOf, pickText, statValues, statTitle, injuryLines, gameNotes, styleNorm, isPaused, COMBOS, teamColor, hitLine, payoutTable, powerMult, gameLegView, flexExpected, signedNum, independentChance, redact,
 };

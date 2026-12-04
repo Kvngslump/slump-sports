@@ -301,6 +301,118 @@ def main():
         assert "No key yet" in clean(page)
         assert page.evaluate("() => localStorage.getItem('slump.geminiKey')") is None
 
+        # Model check
+        nav(page, "More")
+        tap_center(page, page.locator(".menu-item", has_text="Model check"))
+        text = clean(page)
+        assert "Graded picks" in text and "Calibration" in text and "unproven" in text and page.locator(".mc-col").count() >= 5
+        shot(page, "iphone-model-check.png", full=True)
+
+        # Trends
+        nav(page, "More")
+        tap_center(page, page.locator(".menu-item", has_text="Trends"))
+        page.wait_for_selector(".tr-card, .empty")
+        text = clean(page)
+        assert "Minimum hit rate" in text and page.locator(".tr-card").count() >= 3, "no trends cards"
+        shot(page, "iphone-trends.png")
+        tap_center(page, page.locator("[data-tl-rate='90']"))
+        tap_center(page, page.locator("[data-tl-angle='h2h']"))
+        clean(page)
+        tap_center(page, page.locator("[data-tl-sport='NFL']"))
+        text = clean(page)
+        assert "Pace: data unavailable for NFL" in text
+        shot(page, "iphone-trends-nfl.png")
+        tap_center(page, page.locator("[data-tl-sport='NBA']"))
+        tap_center(page, page.locator("[data-tl-rate='50']"))
+        tap_center(page, page.locator(".tr-player").first)
+        assert page.locator(".side-btn").count() >= 2, "trend player link did not open the player"
+
+        # Cheat sheets
+        nav(page, "More")
+        tap_center(page, page.locator(".menu-item", has_text="Cheat sheets"))
+        text = clean(page)
+        assert "Prop streaks" in text
+        shot(page, "iphone-cheats-streaks.png")
+        tap_center(page, page.locator("[data-cs-tab='dvp']"))
+        text = clean(page)
+        assert "allowed to" in text and page.locator(".log tbody tr").count() >= 25
+        shot(page, "iphone-cheats-dvp.png")
+        tap_center(page, page.locator("[data-cs-tab='soft']"))
+        clean(page)
+        shot(page, "iphone-cheats-soft.png")
+        tap_center(page, page.locator("[data-cs-tab='gaps']"))
+        assert "data unavailable" in clean(page)
+
+        # Calculators: typed math only, outputs update while typing
+        nav(page, "More")
+        tap_center(page, page.locator(".menu-item", has_text="Calculators"))
+        text = clean(page)
+        assert "Odds converter" in text and "Hedge" in text
+        page.fill("[data-calc=conv_v]", "-110")
+        out = page.locator("[data-calc-out=conv]").inner_text()
+        assert "1.909" in out and "52.4%" in out, out
+        page.fill("[data-calc=par_legs]", "-110, -110")
+        page.fill("[data-calc=par_stake]", "10")
+        out = page.locator("[data-calc-out=par]").inner_text()
+        assert "$36.45" in out and "+264" in out, out
+        page.fill("[data-calc=ev_prob]", "60")
+        page.fill("[data-calc=ev_odds]", "-110")
+        assert "+14.5%" in page.locator("[data-calc-out=ev]").inner_text() or "14.5" in page.locator("[data-calc-out=ev]").inner_text()
+        page.fill("[data-calc=dv_odds]", "-120, +100")
+        assert "Mul" in page.locator("[data-calc-out=dv]").inner_text()
+        page.fill("[data-calc=roi_st]", "100"); page.fill("[data-calc=roi_ret]", "90")
+        assert "-10.0%" in page.locator("[data-calc-out=roi]").inner_text()
+        assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1")
+        shot(page, "iphone-calculators.png", full=True)
+        page.reload(wait_until="domcontentloaded"); load_fixture(page)
+        assert page.input_value("[data-calc=conv_v]") == "-110", "calculator inputs should persist"
+
+        # Game-line legs on the slip + typed payout table
+        nav(page, "More")
+        tap_center(page, page.locator(".menu-item", has_text="Game Lines"))
+        tap_center(page, page.locator("[data-gl-open]").first)
+        tap_center(page, page.locator("[data-toggle-gl*='|spread|']").first)
+        tap_center(page, page.locator("[data-toggle-gl*='|total|over']").first)
+        nav(page, "Slip")
+        text = clean(page)
+        assert page.locator(".leg").count() >= 3, text
+        assert "game line" in text and "chance — (type the payout)" in text
+        # book without a table: chance and EV stay "—" even with a typed multiplier
+        tap_center(page, page.locator("[data-set-book='Onyx Odds']"))
+        page.fill("#slip-payout", "3"); page.locator("#slip-payout").blur(); page.wait_for_timeout(200)
+        text = clean(page)
+        rows = page.locator(".summary .row").all_inner_texts()
+        assert any("All-hit chance" in r and "—" in r for r in rows), rows
+        assert any("EV if that payout is real" in r and "—" in r for r in rows), rows
+        assert any("Multiplier used" in r and "3×" in r for r in rows), rows
+        assert "A game-line leg has no chance" in text
+        shot(page, "iphone-slip-gamelines.png", full=True)
+        # typed payout table: saved on the phone, used for the multiplier
+        page.fill("#slip-payout", ""); page.locator("#slip-payout").blur(); page.wait_for_timeout(200)
+        tap_center(page, page.locator("[data-pay-edit]"))
+        page.fill("[data-pay-field=power-3]", "5.5")
+        page.fill("[data-pay-field=flex-3]", "3:2.25, 2:1.25")
+        shot(page, "iphone-payout-editor.png", full=True)
+        tap_center(page, page.locator("[data-pay-save]"))
+        n_legs = page.locator(".leg").count()
+        text = clean(page)
+        if n_legs == 3:
+            assert "Your table has 5.5× for 3 legs" in text
+        assert page.evaluate("() => JSON.parse(localStorage.getItem('slump.userPayouts'))['Onyx Odds'].power['3']") == 5.5
+        # save to tracker keeps game legs readable and pending
+        tap_center(page, page.locator("[data-save-slip]"))
+        nav(page, "More")
+        tap_center(page, page.locator(".menu-item", has_text="Tracker"))
+        tap_center(page, page.locator("[data-tk-open]").first)
+        text = clean(page)
+        assert "Over" in text and "Pending" in text
+        saved_slip = page.evaluate("() => JSON.parse(localStorage.getItem('slump.ledger')).pop()")
+        assert any(l["stat"] in ("SPREAD", "GAME_TOTAL") and l["est"] is None for l in saved_slip["legs"]), saved_slip
+        page.evaluate("() => { const u = JSON.parse(localStorage.getItem('slump.userPayouts')); delete u['Onyx Odds']; localStorage.setItem('slump.userPayouts', JSON.stringify(u)); }")
+        # feed rows that were hand-typed as slip legs are removed by Clear
+        nav(page, "Slip")
+        tap_center(page, page.locator("[data-clear-slip]"))
+
         nav(page, "More")
         tap_center(page, page.locator(".menu-item", has_text="Settings"))
         text = clean(page)

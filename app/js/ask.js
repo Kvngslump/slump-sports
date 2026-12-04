@@ -48,24 +48,7 @@
     if (s && s.why) bits.push(s.why);
     return bits;
   }
-  function glView(g, gl) {
-    const o = (g && g.odds) || {}, pr = (g && g.script && g.script.probs) || {};
-    const sh = L.num(o.spread_home);
-    let label = null, prob = null, price = null;
-    if (gl.market === "spread" && sh != null) {
-      const line = gl.side === "home" ? sh : -sh;
-      label = `${gl.side === "home" ? g.home : g.away} ${line > 0 ? "+" : ""}${line}`;
-      if (L.num(pr.home_cover) != null) prob = gl.side === "home" ? pr.home_cover : 1 - pr.home_cover;
-    } else if (gl.market === "total" && L.num(o.total) != null) {
-      label = `${g.away}/${g.home} ${gl.side === "over" ? "Over" : "Under"} ${o.total}`;
-      if (L.num(pr.over) != null) prob = gl.side === "over" ? pr.over : 1 - pr.over;
-    } else if (gl.market === "ml") {
-      price = gl.side === "home" ? L.num(o.ml_home) : L.num(o.ml_away);
-      if (price != null) label = `${gl.side === "home" ? g.home : g.away} ML ${signed(price)}`;
-      if (L.num(pr.home_win) != null) prob = gl.side === "home" ? pr.home_win : 1 - pr.home_win;
-    }
-    return label ? { label, prob: g.model_ok === false ? null : prob, price } : null;
-  }
+  const glView = (g, gl) => L.gameLegView(g, gl);
   function analyzeProp(app, p, side) { return { title: `${p.player} ${sideWord(side)} ${L.fmt(p.line)} ${L.statShort(p.stat)}`, text: propBits(app, p, side) }; }
   function analyzeGameLeg(app, g, gl) {
     const v = glView(g, gl);

@@ -40,7 +40,7 @@
   // ---------- grading from real box scores ----------
   function gradeLeg(feed, leg, date) {
     if (leg.result !== "pending" || !feed || !feed.players) return leg;
-    if (["SPREAD", "GAME_TOTAL", "TEAM_TOTAL"].includes(leg.stat)) return leg;
+    if (["SPREAD", "GAME_TOTAL", "TEAM_TOTAL", "ML"].includes(leg.stat)) return leg;
     const pl = feed.players[`${leg.sport}|${leg.pk}`];
     if (!pl || !Array.isArray(pl.log)) return leg;
     const d = leg.date || date;
@@ -184,6 +184,7 @@
   const money = (v) => (L.num(v) == null ? "—" : `${v < 0 ? "-" : ""}$${Math.abs(v).toFixed(2)}`);
   const RES = { hit: ["Hit", "good"], miss: ["Miss", "bad"], push: ["Push", ""], void: ["Void", ""], pending: ["Pending", "dim"] };
   function legLine(l) {
+    if (l.label) return l.label;
     if (["SPREAD", "GAME_TOTAL", "TEAM_TOTAL"].includes(l.stat)) return `${l.player} ${l.stat === "SPREAD" ? "" : L.sideLabel(l.side) + " "}${L.fmt(l.line)} ${L.statShort(l.stat === "SPREAD" ? "Spread" : l.stat === "GAME_TOTAL" ? "Total" : "Team total")}`;
     return `${l.player} ${L.sideLabel(l.side)} ${L.fmt(l.line)} ${L.statShort(l.stat)}`;
   }
@@ -285,15 +286,30 @@
       app.render();
     }));
   }
+  const GAME_STATS = ["SPREAD", "GAME_TOTAL", "TEAM_TOTAL", "ML"];
   function saveFromSlip(app, opts) {
     const legs = [];
+    const feed = app.state.feed || {};
     for (const l of app.state.slip) {
-      if (l.gl) { legs.push({ ...l.gl, result: "pending", actual: null, est: null, score: null, reason: "", notes: "", close: null }); continue; }
-      const p = (app.state.feed.props || []).find((x) => x.id === l.propId);
+      if (l.gl) {
+        const g = (feed.games || []).find((x) => x.id === l.gl);
+        const v = L.gameLegView(g, l);
+        if (!g || !v) continue;
+        legs.push({ sport: g.sport, pk: null, player: v.label, label: v.label, team: null, opp: null, stat: l.market === "spread" ? "SPREAD" : l.market === "total" ? "GAME_TOTAL" : "ML",
+          line: v.line, side: l.side, date: L.etDateKey(g.start), est: null, score: null, reason: "", notes: `Game line · ${g.game}`, actual: null, result: "pending", close: null, game: g.game });
+        continue;
+      }
+      const p = (feed.props || []).find((x) => x.id === l.propId);
       if (p) legs.push(legFromProp(p, l.side));
     }
     if (!legs.length) return null;
-    return upsert(newSlip({ app: app.state.book, type: opts.type, stake: opts.stake, mult: opts.mult, legs, source: "phone slip" }));
+    const slip = newSlip({ app: app.state.book, type: opts.type, stake: opts.stake, mult: opts.mult, legs, source: "phone slip" });
+    if (slip.type === "flex") {
+      const tb = L.payoutTable(feed, app.state.book, app.userPayouts || {});
+      const f = tb && tb.flex && tb.flex[String(legs.length)];
+      if (f) slip.flex = { ...f };
+    }
+    return upsert(slip);
   }
 
   window.Tracker = { render, onClick, bind, saveFromSlip, load, store, settle, summary, gradeLeg, fromSheetRows, parseBackup, restore,
