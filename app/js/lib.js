@@ -1,0 +1,161 @@
+/* Shared helpers ported from the desktop Electron renderer (app/js/core.js).
+   Every number on screen comes from the feed. Missing data shows "—" or "data unavailable". */
+"use strict";
+
+const GUARD_LO = 0.05, GUARD_HI = 0.85;
+const ENABLED_SPORTS = ["MLB", "NBA", "NFL"];
+const ENABLED_APPS = ["Onyx Odds", "Chalkboard", "Underdog", "Kalshi", "PrizePicks", "Dabble"];
+const SHORT = {
+  PTS: "PTS", REB: "REB", AST: "AST", "3PM": "3PM", STL: "STL", BLK: "BLK", TO: "TO",
+  PR: "P+R", PA: "P+A", RA: "R+A", PRA: "PRA", STOCKS: "STL+BLK", FANTASY: "FPTS",
+  DD: "Dbl-Dbl", TD: "Trp-Dbl", PASS_YDS: "Pass Yds", PASS_TDS: "Pass TD",
+  ATTEMPTS: "Pass Att", COMPLETIONS: "Comp", INTS: "INT", RUSH_YDS: "Rush Yds",
+  RUSH_ATT: "Rush Att", REC_YDS: "Rec Yds", RECEPTIONS: "Rec", TARGETS: "Tgts",
+  RUSH_REC_YDS: "Rush+Rec", PASS_RUSH_YDS: "Pass+Rush", ANYTIME_TD: "Any TD",
+};
+
+function sportEnabled(id) { return ENABLED_SPORTS.includes(String(id || "").toUpperCase()); }
+function appEnabled(name) { return ENABLED_APPS.includes(String(name || "Underdog").trim() || "Underdog"); }
+
+function filterFeed(f) {
+  if (!f || typeof f !== "object") return f;
+  const keep = (x) => sportEnabled(x && x.sport) && appEnabled((x && (x.line_source || x.source)) || "Underdog");
+  const pick = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => sportEnabled(String(k).split("|")[0])));
+  return {
+    ...f,
+    sports: (f.sports || []).filter(sportEnabled),
+    props: (f.props || []).filter(keep),
+    games: (f.games || []).filter((x) => sportEnabled(x && x.sport)),
+    players: f.players ? pick(f.players) : f.players,
+    injuries: f.injuries ? pick(f.injuries) : f.injuries,
+  };
+}
+
+function text(v) {
+  if (v == null) return "";
+  if (typeof v === "string") return v;
+  if (typeof v === "number") return Number.isFinite(v) ? String(v) : "—";
+  if (typeof v === "boolean") return v ? "Yes" : "No";
+  if (Array.isArray(v)) return v.map(text).filter(Boolean).join(", ");
+  if (typeof v === "object") {
+    for (const k of ["label", "status", "name", "displayName", "abbr", "summary", "details", "text", "title"]) {
+      if (typeof v[k] === "string" && v[k].trim()) return v[k];
+      if (typeof v[k] === "number" && Number.isFinite(v[k])) return String(v[k]);
+    }
+    return "—";
+  }
+  return "—";
+}
+function esc(v) {
+  return text(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function num(v) { return typeof v === "number" && Number.isFinite(v) ? v : null; }
+function guard(p) { return num(p) == null ? null : Math.min(GUARD_HI, Math.max(GUARD_LO, p)); }
+function pct(p, d = 0) { return num(p) == null ? "—" : `${(p * 100).toFixed(d)}%`; }
+function fmt(v, d = 1) {
+  if (num(v) == null) return "—";
+  return Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : v.toFixed(d);
+}
+function initials(name) {
+  return String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+}
+function statShort(code) { return SHORT[code] || code; }
+function sideLabel(side) { return side === "over" ? "More" : side === "under" ? "Less" : text(side); }
+function hex(c) { return c ? (String(c).startsWith("#") ? c : `#${c}`) : "#1f1f1f"; }
+
+function etTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d)) return "";
+  return d.toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }) + " ET";
+}
+function etStamp(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (isNaN(d)) return String(iso);
+  return d.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " ET";
+}
+function etDateKey(iso) {
+  if (iso == null || iso === "") return null;
+  const d = iso instanceof Date ? iso : new Date(iso);
+  if (isNaN(d)) return null;
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}`;
+}
+function dayBucket(iso, now = new Date()) {
+  const k = etDateKey(iso), today = etDateKey(now);
+  if (!k || !today) return null;
+  return k < today ? -1 : k > today ? 1 : 0;
+}
+
+function bestSide(p) {
+  let best = null;
+  for (const k of ["over", "under"]) {
+    const s = p.sides && p.sides[k];
+    if (s && (best == null || (s.score || 0) > (p.sides[best].score || 0))) best = k;
+  }
+  return best;
+}
+function bestScore(p) { const b = bestSide(p); return b ? (p.sides[b].score || 0) : 0; }
+function playerKeyOf(p) { return `${p.sport}|${p.pk}`; }
+function pickText(p, side) {
+  const statText = p.stat === "FANTASY" ? "Fantasy Score" : p.stat_name || p.stat;
+  return `${p.player} ${sideLabel(side)} ${p.line} ${statText}`;
+}
+
+function teamColor(games, sport, abbr) {
+  for (const g of games || []) {
+    if (g.sport !== sport || !g.teams) continue;
+    for (const t of [g.teams.home, g.teams.away]) {
+      if (t && t.abbr === abbr && t.color) return hex(t.color);
+    }
+  }
+  return "#1f1f1f";
+}
+
+function hitLine(info) {
+  if (!info) return "";
+  const n = num(info.n10);
+  const h = num(info.hit10);
+  if (n == null || n <= 0 || h == null) return "";
+  const hits = Math.round(h * n);
+  return `L${n} ${hits}/${n}`;
+}
+
+function payoutTable(feed, book, userTables) {
+  const user = userTables && userTables[book];
+  if (user && (user.power || user.mult != null)) return { ...user, user: true };
+  const t = feed && feed.payouts && feed.payouts[book];
+  if (t && t.power) return t;
+  return null;
+}
+function powerMult(table, n) {
+  if (!table || !table.power) return null;
+  const v = table.power[String(n)] ?? table.power[n];
+  return num(v);
+}
+
+function independentChance(legs) {
+  if (!legs.length) return null;
+  let p = 1;
+  for (const l of legs) {
+    const g = guard(l.prob);
+    if (g == null) return null;
+    p *= g;
+  }
+  return p;
+}
+
+function redact(text0) {
+  return String(text0 || "")
+    .replace(/gh[pousr]_[A-Za-z0-9_]{10,}/g, "[redacted]")
+    .replace(/github_pat_[A-Za-z0-9_]{10,}/g, "[redacted]")
+    .replace(/(authorization|token)\s*[:=]\s*\S+/gi, "$1: [redacted]");
+}
+
+window.Lib = {
+  GUARD_LO, GUARD_HI, ENABLED_SPORTS, ENABLED_APPS, SHORT,
+  sportEnabled, appEnabled, filterFeed, text, esc, num, guard, pct, fmt, initials,
+  statShort, sideLabel, hex, etTime, etStamp, etDateKey, dayBucket, bestSide, bestScore,
+  playerKeyOf, pickText, teamColor, hitLine, payoutTable, powerMult, independentChance, redact,
+};

@@ -1,0 +1,4 @@
+app/.local/
+.local/
+*.feed.json
+*.feed.json.gz

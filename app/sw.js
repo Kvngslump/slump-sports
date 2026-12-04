@@ -1,0 +1,37 @@
+/* Offline shell only. Never cache the private board feed or a token. */
+"use strict";
+const SHELL = "slump-app-shell-v1";
+const ASSETS = [
+  "./",
+  "./index.html",
+  "./manifest.json",
+  "./css/app.css",
+  "./js/lib.js",
+  "./js/feed.js",
+  "./js/app.js",
+  "../icons/logo_192.png",
+  "../icons/logo_180.png",
+  "../icons/apple-touch-icon.png",
+];
+
+self.addEventListener("install", (e) => {
+  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", (e) => {
+  e.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== SHELL).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+  );
+});
+self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== "GET") return;
+  // Never intercept GitHub or other APIs — the token must not go through the SW cache.
+  if (url.origin !== location.origin) return;
+  e.respondWith(
+    fetch(e.request).then((res) => {
+      const copy = res.clone();
+      caches.open(SHELL).then((c) => c.put(e.request, copy)).catch(() => {});
+      return res;
+    }).catch(() => caches.match(e.request).then((hit) => hit || caches.match("./index.html")))
+  );
+});
