@@ -12,7 +12,38 @@ const SHORT = {
   ATTEMPTS: "Pass Att", COMPLETIONS: "Comp", INTS: "INT", RUSH_YDS: "Rush Yds",
   RUSH_ATT: "Rush Att", REC_YDS: "Rec Yds", RECEPTIONS: "Rec", TARGETS: "Tgts",
   RUSH_REC_YDS: "Rush+Rec", PASS_RUSH_YDS: "Pass+Rush", ANYTIME_TD: "Any TD",
+  SPREAD: "Spread", GAME_TOTAL: "Total", TEAM_TOTAL: "Team Total", ML: "Moneyline",
+  HITS: "Hits", TB: "Total Bases", K: "Strikeouts", HR: "Home Runs", RBI: "RBIs", RUNS: "Runs", HRR: "H+R+RBI",
 };
+/* One label map for everything shown on screen. Data keys never change; only what is painted.
+   Anything not in the map goes through humanize() so a raw snake_case key never reaches the screen. */
+const LONG = {
+  PTS: "Points", REB: "Rebounds", AST: "Assists", "3PM": "3-Pointers Made", "3PA": "3-Pointers Attempted", STL: "Steals", BLK: "Blocks",
+  TO: "Turnovers", PR: "Pts+Reb", PA: "Pts+Ast", RA: "Reb+Ast", PRA: "Pts+Reb+Ast", STOCKS: "Blocks+Steals", FANTASY: "Fantasy Score",
+  DD: "Double-Double", TD: "Triple-Double", PASS_YDS: "Pass Yds", PASS_TDS: "Pass TDs", ATTEMPTS: "Pass Attempts", COMPLETIONS: "Completions",
+  INTS: "Interceptions", RUSH_YDS: "Rush Yds", RUSH_ATT: "Rush Attempts", REC_YDS: "Receiving Yds", RECEPTIONS: "Receptions", TARGETS: "Targets",
+  RUSH_REC_YDS: "Rush+Rec Yds", PASS_RUSH_YDS: "Pass+Rush Yds", ANYTIME_TD: "Anytime TD", SPREAD: "Spread", GAME_TOTAL: "Game Total",
+  TEAM_TOTAL: "Team Total", ML: "Moneyline", HITS: "Hits", TB: "Total Bases", K: "Strikeouts", HR: "Home Runs", RBI: "RBIs", HRR: "Hits+Runs+RBIs",
+  player_points: "Points", player_rebounds: "Rebounds", player_assists: "Assists", player_threes: "3-Pointers Made", player_blocks: "Blocks",
+  player_steals: "Steals", player_turnovers: "Turnovers", player_points_rebounds_assists: "Pts+Reb+Ast", player_points_rebounds: "Pts+Reb",
+  player_points_assists: "Pts+Ast", player_rebounds_assists: "Reb+Ast", pts_reb_ast: "Pts+Reb+Ast", pts_reb: "Pts+Reb", pts_ast: "Pts+Ast", reb_ast: "Reb+Ast",
+  player_pass_yds: "Pass Yds", player_pass_tds: "Pass TDs", player_rush_yds: "Rush Yds", player_reception_yds: "Receiving Yds", player_receptions: "Receptions",
+  player_rush_attempts: "Rush Attempts", player_anytime_td: "Anytime TD", pitcher_strikeouts: "Strikeouts", batter_hits: "Hits", batter_total_bases: "Total Bases",
+  batter_home_runs: "Home Runs", batter_rbis: "RBIs",
+  board_history: "Board history", nov_import: "November import", in_app_ledger: "In-app ledger",
+};
+const ABBR = { NBA: "NBA", NFL: "NFL", MLB: "MLB", TD: "TD", TDS: "TDs", YDS: "Yds", ATT: "Att", PTS: "Pts", REB: "Reb", AST: "Ast", EV: "EV",
+  CLV: "CLV", ML: "ML", DVP: "DvP", ID: "ID", ET: "ET", L5: "L5", L10: "L10", L20: "L20", H2H: "H2H", B2B: "B2B", OT: "OT", "3PM": "3PM", "3PT": "3PT", PCT: "%" };
+function humanize(key) {
+  const s = String(key == null ? "" : key);
+  if (!/[_]/.test(s) && !/^[a-z]+[A-Z]/.test(s)) return s;
+  const words = s.replace(/([a-z])([A-Z])/g, "$1 $2").split(/[_\s]+/).filter(Boolean);
+  const SMALL = new Set(["vs", "of", "and", "per", "to", "the", "a", "in"]);
+  const ws = words.length > 1 && /^(player|pitcher|batter)$/i.test(words[0]) ? words.slice(1) : words;
+  return ws.map((w, i) => { const u = w.toUpperCase(); if (ABBR[u]) return ABBR[u]; const l = w.toLowerCase(); return i > 0 && SMALL.has(l) ? l : l[0].toUpperCase() + l.slice(1); }).join(" ");
+}
+const statLong = (code) => LONG[code] || SHORT[code] || humanize(code);
+const label = (key) => LONG[key] || humanize(key);
 
 function sportEnabled(id) { return ENABLED_SPORTS.includes(String(id || "").toUpperCase()); }
 function appEnabled(name) { return ENABLED_APPS.includes(String(name || "Underdog").trim() || "Underdog"); }
@@ -102,7 +133,7 @@ function fmt(v, d = 1) {
 function initials(name) {
   return String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 }
-function statShort(code) { return SHORT[code] || code; }
+function statShort(code) { return SHORT[code] || LONG[code] || humanize(code); }
 function sideLabel(side) { return side === "over" ? "More" : side === "under" ? "Less" : text(side); }
 function hex(c) { return c ? (String(c).startsWith("#") ? c : `#${c}`) : "#1f1f1f"; }
 
@@ -259,6 +290,6 @@ function isPaused(p) { return PAUSED_RE.test(String((p && p.stat) || "")) || PAU
 window.Lib = {
   GUARD_LO, GUARD_HI, ENABLED_SPORTS, ENABLED_APPS, SHORT,
   sportEnabled, appEnabled, filterFeed, text, esc, num, guard, pct, fmt, initials,
-  statShort, sideLabel, hex, etTime, etStamp, etDateKey, dayBucket, bestSide, bestScore,
+  statShort, statLong, label, humanize, sideLabel, hex, etTime, etStamp, etDateKey, dayBucket, bestSide, bestScore,
   playerKeyOf, pickText, statValues, statTitle, injuryLines, gameNotes, styleNorm, isPaused, COMBOS, teamColor, hitLine, payoutTable, powerMult, gameLegView, flexExpected, signedNum, independentChance, redact,
 };

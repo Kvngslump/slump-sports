@@ -6,6 +6,7 @@ Needs the local static server on 8520 and the gitignored fixture app/.local/feed
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -29,6 +30,9 @@ def check(page, label, problems, targets=True):
     for bad in BAD:
         if bad in text:
             problems.append(f"{label}: {bad!r} painted")
+    raw = sorted(set(re.findall(r"\w+_\w+", text)))
+    if raw:
+        problems.append(f"{label}: raw keys on screen {raw[:6]}")
     if not page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1"):
         problems.append(f"{label}: horizontal scroll")
     if targets:

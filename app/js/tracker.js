@@ -95,7 +95,7 @@
   }
 
   // ---------- read-only import of the sheet snapshot in the feed (desktop fromSheetRows) ----------
-  const STATW = [[/^(points?|pts)$/i, "PTS"], [/^(rebounds?|reb)$/i, "REB"], [/^(assists?|ast)$/i, "AST"], [/^(3-?pointers? made|3pm|threes?)$/i, "3PM"],
+  const STATW = [[/^(points?|pts)$/i, "PTS"], [/^(rebounds?|reb)$/i, "REB"], [/^(assists?|ast)$/i, "AST"], [/^(3-?pointers? made|3-?pt made|3-?pt|3pm|threes?)$/i, "3PM"],
     [/^(pts\s*\+\s*rebs\s*\+\s*asts|pra)$/i, "PRA"], [/^(pts\s*\+\s*rebs|pr)$/i, "PR"], [/^(pts\s*\+\s*asts|pa)$/i, "PA"], [/^(rebs\s*\+\s*asts|ra)$/i, "RA"],
     [/^(steals?|stl)$/i, "STL"], [/^(blocks?|blk)$/i, "BLK"], [/^(blks\s*\+\s*stls|stocks)$/i, "STOCKS"], [/^(turnovers?|to)$/i, "TO"],
     [/^(fantasy( score)?)$/i, "FANTASY"], [/^(double[- ]double|dd)$/i, "DD"], [/^(pass(ing)? (yards|yds))$/i, "PASS_YDS"], [/^(rush(ing)? (yards|yds))$/i, "RUSH_YDS"],

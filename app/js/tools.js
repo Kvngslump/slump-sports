@@ -44,7 +44,7 @@
     }).join("")}</div><p class="note" style="margin:6px 0 0"><b style="color:#3b82f6">━</b> predicted · <b style="color:#bfdbfe">━</b> actual hit rate · a bucket under ${rep.min_bucket || 20} picks shows the count only.</p>` : `<p class="note">No graded picks in any bucket.</p>`;
     const rows = (rep.buckets || []).map((b) => `<tr><td>${esc(b.label)}</td><td>${b.n}</td><td>${num(b.pred) == null ? "—" : pc(b.pred)}</td><td>${b.n && b.too_few ? "too few" : num(b.actual) == null ? "—" : pc(b.actual)}</td></tr>`).join("");
     const group = (title, obj, name) => {
-      const r = Object.entries(obj || {}).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${Number(v.n).toLocaleString()}</td><td>${num(v.hit_rate) == null ? "—" : pc(v.hit_rate)}</td><td>${fmtLL(v.log_loss, v.too_few)}</td><td>${fmtLL(v.brier, v.too_few)}</td></tr>`).join("");
+      const r = Object.entries(obj || {}).map(([k, v]) => `<tr><td>${esc(name === "Stat" ? L.statLong(k) : L.label(k))}</td><td>${Number(v.n).toLocaleString()}</td><td>${num(v.hit_rate) == null ? "—" : pc(v.hit_rate)}</td><td>${fmtLL(v.log_loss, v.too_few)}</td><td>${fmtLL(v.brier, v.too_few)}</td></tr>`).join("");
       return r ? `<div class="settings-card"><h3>${esc(title)}</h3><div class="log"><table><thead><tr><th>${esc(name)}</th><th>n</th><th>Hit</th><th>Log loss</th><th>Brier</th></tr></thead><tbody>${r}</tbody></table></div></div>` : "";
     };
     // in-app ledger (this phone's graded legs that carry an estimate)
@@ -58,7 +58,7 @@
       const few = pairs.length < (rep.min_n || 30);
       ledger = `<div class="settings-card"><h3>Your Tracker (this phone)</h3><p>${pairs.length} graded legs with an estimate. ${few ? "Too few graded picks for log loss / Brier." : `Log loss ${ll.toFixed(4)} · Brier ${br.toFixed(4)} · hit ${pc(hits / pairs.length)}.`}</p></div>`;
     }
-    const src = Object.entries(rep.sources || {}).map(([k, v]) => `${k.replace(/_/g, " ")} ${Number(v).toLocaleString()}`).join(" · ");
+    const src = Object.entries(rep.sources || {}).map(([k, v]) => `${L.label(k)} ${Number(v).toLocaleString()}`).join(" · ");
     return `${head}
       <p class="page-sub">Stored chances graded against real results${rep.date_from ? ` · ${esc(rep.date_from)} to ${esc(rep.date_to)}` : ""}. ${esc(src)}. Models are unproven. Nothing is placed.</p>
       ${rep.too_few ? `<p class="disclaimer">Too few graded picks (${rep.n}; need ${rep.min_n || 30}) for log loss or Brier. Counts still show.</p>` : ""}
