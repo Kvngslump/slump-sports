@@ -57,6 +57,7 @@ function routeFromHash() {
   } else if (page === "slip") state.screen = "slip";
   else if (page === "settings") state.screen = "settings";
   else if (page === "more") state.screen = "more";
+  else if (window.Views && Views.screens[page]) state.screen = page;
   else state.screen = "board";
 }
 function go(screen, extra) {
@@ -331,16 +332,17 @@ function renderLab() {
   return `${topbar("Prop Lab")}${window.Lab ? Lab.render(App) : `<div class="empty">Prop Lab failed to load.</div>`}`;
 }
 
-const MORE = [
+const MORE = () => [
+  ...Object.entries((window.Views && Views.screens) || {}).map(([id, s]) => [id, s.icon, s.title, s.sub]),
   ["lab", "🔬", "Prop Lab", "Graph, shot chart, play types, teammates, similar players (NBA)"],
   ["slip", "🧾", "Slip Builder", "Onyx Odds default · type the payout"],
   ["settings", "⚙️", "Settings", "GitHub token, reload board, rules"],
 ];
-const SOON = ["Top Picks", "Game Lines", "Line movement", "Tracker", "Ask", "Model check", "Trends", "Cheat sheets", "Calculators"];
+const SOON = ["Tracker", "Ask", "Model check", "Trends", "Cheat sheets", "Calculators"];
 function renderMore() {
   return `${topbar("More")}
     <div class="page-head"><h2>More</h2></div>
-    <div class="menu">${MORE.map(([id, ic, label, sub]) => `<button type="button" class="menu-item" data-go="${id}"><span class="mi-ic">${ic}</span><span class="mi-txt"><b>${label}</b><small>${sub}</small></span><span class="mi-go">›</span></button>`).join("")}</div>
+    <div class="menu">${MORE().map(([id, ic, label, sub]) => `<button type="button" class="menu-item" data-go="${id}"><span class="mi-ic">${ic}</span><span class="mi-txt"><b>${label}</b><small>${sub}</small></span><span class="mi-go">›</span></button>`).join("")}</div>
     <p class="note">Coming next on the phone app: ${SOON.join(", ")}. Until then they are on the Streamlit site and the desktop app.</p>`;
 }
 
@@ -378,7 +380,7 @@ function nav() {
     ["settings-hidden", "Settings", "M12 8a4 4 0 100 8 4 4 0 000-8zm9 4l-2-.6a7 7 0 00-.4-1L20 8l-2-2-1.4.4a7 7 0 00-1-.4L15 4h-6l-.6 2a7 7 0 00-1 .4L6 6 4 8l1.4 1.4a7 7 0 00-.4 1L3 12l2 .6c.1.35.25.68.4 1L4 16l2 2 1.4-.4c.32.16.66.3 1 .4L9 20h6l.6-2c.34-.1.68-.24 1-.4l1.4.4 2-2-1.4-1.4c.15-.32.3-.65.4-1L21 12z"],
   ];
   const tabs = items.filter((x) => x[0] !== "settings-hidden");
-  const onMore = ["more", "settings"].includes(state.screen);
+  const onMore = ["more", "settings"].includes(state.screen) || !!(window.Views && Views.screens[state.screen]);
   return `<nav class="nav" aria-label="Main">
     ${tabs.map(([id, label, d]) => `<button type="button" class="nav-btn ${state.screen === id || (state.screen === "player" && id === "board") || (onMore && id === "more") ? "on" : ""}" data-go="${id}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="${d}"/></svg>
@@ -415,6 +417,7 @@ function render() {
   else if (state.screen === "settings") body = renderSettings();
   else if (state.screen === "lab") body = renderLab();
   else if (state.screen === "more") body = renderMore();
+  else if (window.Views && Views.screens[state.screen]) body = state.feed ? `${topbar(Views.screens[state.screen].title)}${Views.screens[state.screen].render(App)}` : renderNeedFeed();
   else body = renderBoard();
   root.innerHTML = body + nav() + filtersSheet();
   if (state.screen === "lab" && window.Lab && state.feed) Lab.bind(App);
@@ -443,6 +446,8 @@ function toggleLeg(propId, side) {
 function onClick(e) {
   const lt = e.target.closest("[data-lab-tab],[data-lab-side],[data-lab-sz],[data-lab-win],[data-lab-mate]");
   if (lt && window.Lab && Lab.onClick(lt, App)) return;
+  const vt = window.Views && e.target.closest(Views.SEL);
+  if (vt && Views.onClick(vt, App)) return;
   const t = e.target.closest("[data-open-lab],[data-open-player],[data-go],[data-set-sport],[data-set-market],[data-set-book],[data-toggle-leg],[data-open-sheet],[data-close-sheet],[data-save-token],[data-clear-token],[data-refresh-feed],[data-clear-slip]");
   if (!t) return;
   if (t.dataset.openLab) { location.hash = `#/lab/${encodeURIComponent(t.dataset.openLab)}`; return; }

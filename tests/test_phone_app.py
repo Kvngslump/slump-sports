@@ -124,8 +124,60 @@ def main():
             shot(page, "iphone-lab-embiid-shots.png", full=True)
 
         nav(page, "More")
-        assert "Prop Lab" in clean(page)
+        text = clean(page)
+        for label in ("Top Picks", "Game Lines", "Line movement", "Prop Lab"):
+            assert label in text, label
         shot(page, "iphone-more.png")
+
+        # Top Picks
+        tap_center(page, page.locator(".menu-item", has_text="Top Picks"))
+        page.wait_for_selector(".row-card")
+        assert "guarded" in clean(page)
+        shot(page, "iphone-top-picks.png")
+        tap_center(page, page.locator("[data-tp-min='90']"))
+        clean(page)
+        tap_center(page, page.locator(".row-add").first)
+        assert page.locator(".row-add.on").count() >= 1
+        tap_center(page, page.locator(".row-main").first)
+        assert page.locator(".side-btn").count() >= 2, "Top Picks row did not open the player"
+
+        # Game Lines: NBA and NFL, open a game
+        nav(page, "More")
+        tap_center(page, page.locator(".menu-item", has_text="Game Lines"))
+        page.wait_for_selector(".game")
+        clean(page)
+        shot(page, "iphone-game-lines.png")
+        tap_center(page, page.locator(".game-head").first)
+        page.wait_for_selector(".game-more")
+        text = clean(page)
+        assert "Game model" in text
+        shot(page, "iphone-game-lines-open.png", full=True)
+        nfl = page.locator("[data-gl-sport=NFL]")
+        if nfl.count():
+            tap_center(page, nfl)
+            page.wait_for_selector(".game")
+            clean(page)
+            shot(page, "iphone-game-lines-nfl.png")
+        mlb = page.locator("[data-gl-sport=MLB]")
+        assert mlb.count() == 0 or page.locator(".game, .empty").count() >= 1
+
+        # Line movement
+        nav(page, "More")
+        tap_center(page, page.locator(".menu-item", has_text="Line movement"))
+        page.wait_for_selector(".row-card")
+        text = clean(page)
+        assert "→" in text and "data unavailable" not in text
+        shot(page, "iphone-line-movement.png")
+        more = page.locator("[data-lm-more]")
+        if more.count():
+            n0 = page.locator(".row-card").count()
+            tap_center(page, more)
+            assert page.locator(".row-card").count() > n0
+        tap_center(page, page.locator("[data-lm-sport=NFL]"))
+        clean(page)
+        shot(page, "iphone-line-movement-nfl.png")
+
+        nav(page, "More")
         tap_center(page, page.locator(".menu-item", has_text="Settings"))
         text = clean(page)
         assert "GitHub token" in text and "Contents: Read" in text
