@@ -108,7 +108,7 @@
         ${lines.length ? `<h4 class="lab-h">Book lines on the board</h4><div class="log"><table><thead><tr><th>Line</th><th>Over</th><th>Under</th></tr></thead><tbody>
           ${lines.map((p) => `<tr><td>${L.esc(p.player)} ${L.esc(p.stat === "SPREAD" ? signed(p.line) : L.fmt(p.line))}<br><small style="color:var(--dim)">${L.esc(p.stat_name || p.stat)} · ${L.esc(p.line_source || "—")}</small></td>
             <td>${L.esc(amer(p.sides && p.sides.over && p.sides.over.price))}</td><td>${L.esc(amer(p.sides && p.sides.under && p.sides.under.price))}</td></tr>`).join("")}</tbody></table></div>` : ""}
-        ${(sc.paras || []).length ? `<h4 class="lab-h">Game notes</h4>${sc.paras.map((x) => `<p class="prop-why">${L.esc(x)}</p>`).join("")}` : ""}
+        ${L.gameNotes(feed, g).length ? `<h4 class="lab-h">Game notes</h4>${L.gameNotes(feed, g).map((x) => `<p class="prop-why">${L.esc(x)}</p>`).join("")}` : ""}
         ${g.weather ? `<p class="note">Weather: ${L.esc(L.text(g.weather))}</p>` : ""}
       </div>` : ""}
     </article>`;

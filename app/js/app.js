@@ -235,6 +235,7 @@ function renderPlayer() {
       <div class="sides">${sideBtn("over")}${sideBtn("under")}</div>
       ${why ? `<p class="prop-why">${Lib.esc(why)}</p>` : ""}
       ${p.sport === "NBA" && !["SPREAD", "GAME_TOTAL", "TEAM_TOTAL"].includes(p.stat) ? `<button type="button" class="ghost lab-link" data-open-lab="${Lib.esc(p.id)}">🔬 Open in Prop Lab · graph & shot chart</button>` : ""}
+      ${window.Ask ? `<button type="button" class="ghost lab-link" data-ask-prop="${Lib.esc(p.id)}|${Lib.bestSide(p) || "over"}">💬 Ask about this prop</button>` : ""}
     </article>`;
   }).join("");
   const mainStat = (props[0] && props[0].stat) || "PTS";
@@ -328,6 +329,7 @@ function renderSettings() {
         <button type="button" class="primary" data-refresh-feed ${tok ? "" : "disabled"}>Reload board</button>
       </div>
     </div>
+    ${window.Ask ? Ask.settingsHtml() : ""}
     <div class="settings-card">
       <h3>Rules</h3>
       <p>Analysis only. Models are unproven and have not beaten the market. Hit rates are capped at 5–85%. Only MLB, NBA, and NFL. Missing numbers show as “—” or “data unavailable”. Never invent a line or a payout.</p>
@@ -345,7 +347,7 @@ const MORE = () => [
   ["slip", "🧾", "Slip Builder", "Onyx Odds default · type the payout"],
   ["settings", "⚙️", "Settings", "GitHub token, reload board, rules"],
 ];
-const SOON = ["Ask", "Model check", "Trends", "Cheat sheets", "Calculators"];
+const SOON = ["Model check", "Trends", "Cheat sheets", "Calculators"];
 function renderMore() {
   return `${topbar("More")}
     <div class="page-head"><h2>More</h2></div>
@@ -430,6 +432,8 @@ function render() {
   if (state.screen === "lab" && window.Lab && state.feed) Lab.bind(App);
   const scr = window.Views && Views.screens[state.screen];
   if (scr && scr.bind && state.feed) scr.bind(App);
+  const gk = document.getElementById("gemini-key");
+  if (gk) gk.addEventListener("keydown", (e) => { if (e.key === "Enter") { const b = document.querySelector("[data-gem-save]"); if (b) b.click(); } });
   const stake = document.getElementById("slip-stake");
   if (stake) stake.addEventListener("change", (e) => { const v = parseFloat(String(e.target.value).replace(/[$,\s]/g, "")); if (Lib.num(v) != null && v > 0) state.stake = v; persist(); render(); });
   const search = document.getElementById("board-search");
@@ -457,6 +461,8 @@ function toggleLeg(propId, side) {
 function onClick(e) {
   const lt = e.target.closest("[data-lab-tab],[data-lab-side],[data-lab-sz],[data-lab-win],[data-lab-mate]");
   if (lt && window.Lab && Lab.onClick(lt, App)) return;
+  const at = window.Ask && e.target.closest(Ask.SEL);
+  if (at && Ask.onClick(at, App)) return;
   const tt = window.Tracker && e.target.closest(Tracker.SEL);
   if (tt && Tracker.onClick(tt, App)) return;
   const vt = window.Views && e.target.closest(Views.SEL);

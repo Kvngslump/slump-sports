@@ -229,6 +229,78 @@ def main():
         # stale "(your text)" price labels are renamed to the book
         assert page.evaluate("() => window.SlumpApp.state.feed.props.every(p => Object.values(p.sides||{}).every(s => !s || !/your text/i.test(s.price_label||'')))")
 
+        # Ask: app analysis first, Gemini (mocked) on top; the key never reaches the page text or the URL
+        fake_key = "AIzaSyFAKEKEYFORTESTS0123456789wxyz"
+        seen = []
+        def gemini(route, request):
+            seen.append((request.url, request.headers.get("x-goog-api-key")))
+            if request.method == "GET":
+                return route.fulfill(status=200, content_type="application/json", body='{"models":[{"name":"a"},{"name":"b"}]}')
+            if "gemini-4-hydrogen" in request.url:
+                return route.fulfill(status=404, content_type="application/json", body='{"error":{"status":"NOT_FOUND","message":"model not found"}}')
+            if "fail-auth" in (request.post_data or ""):
+                return route.fulfill(status=400, content_type="application/json", body='{"error":{"status":"INVALID_ARGUMENT","message":"API key not valid"}}')
+            body = {"candidates": [{"content": {"parts": [{"text": "App numbers vs book odds:\n- Projection is from the app, unproven.\nBottom line:\nModels are unproven. Analysis only, nothing is placed."}]},
+                    "groundingMetadata": {"groundingChunks": [{"web": {"title": "espn.com"}}], "webSearchQueries": ["76ers news"]}}]}
+            return route.fulfill(status=200, content_type="application/json", body=__import__("json").dumps(body))
+        page.route("https://generativelanguage.googleapis.com/**", gemini)
+        console = []
+        page.on("console", lambda m: console.append(m.text))
+        nav(page, "More")
+        tap_center(page, page.locator(".menu-item", has_text="Ask"))
+        page.wait_for_selector("[data-ask-suggest]")
+        text = clean(page)
+        assert "app analysis" in text and "Add a Gemini key" in text
+        tap_center(page, page.locator("[data-ask-suggest=safest-2]"))
+        text = clean(page)
+        assert "Safest 2-pick list" in text and "All hit (if independent)" in text and page.locator(".ai-text").count() == 0
+        shot(page, "iphone-ask-nokey.png", full=True)
+        nav(page, "More")
+        tap_center(page, page.locator(".menu-item", has_text="Settings"))
+        page.fill("#gemini-key", fake_key)
+        tap_center(page, page.locator("[data-gem-save]"))
+        text = clean(page)
+        assert "Key saved" in text and "…wxyz" in text and fake_key not in page.content()
+        tap_center(page, page.locator("[data-gem-test]"))
+        page.wait_for_function("() => document.body.innerText.includes('Key works')")
+        shot(page, "iphone-settings-gemini.png", full=True)
+        nav(page, "Board")
+        page.goto(BASE + "#/player/" + "NBA%7Cjoel%20embiid", wait_until="domcontentloaded")
+        load_fixture(page)
+        page.wait_for_selector("[data-ask-prop]")
+        tap_center(page, page.locator("[data-ask-prop]").first)
+        page.wait_for_selector(".ai-text", timeout=15000)
+        text = clean(page)
+        assert "Embiid" in text and "app analysis" in text and "Gemini + Search" in text and "espn.com" in text
+        assert "EV —" in text or "EV +" in text or "EV -" in text
+        shot(page, "iphone-ask-prop.png", full=True)
+        posts = [u for u, k in seen if ":generateContent" in u]
+        assert any("gemini-4-hydrogen" in u for u in posts) and any("gemini-2.5-flash-lite" in u for u in posts), posts
+        assert all(k == fake_key for _, k in seen) and not any(fake_key in u for u, _ in seen)
+        # a game line and a game's injuries
+        tap_center(page, page.locator("[data-ask-gl]").first)
+        page.wait_for_selector(".ai-text", timeout=15000)
+        text = clean(page)
+        assert "game-model chance" in text or "no model read" in text
+        tap_center(page, page.locator("[data-ask-suggest=injuries]"))
+        page.wait_for_timeout(400)
+        text = clean(page)
+        assert "injury report (ESPN)" in text or "no one listed" in text
+        assert "Saquon" not in text, "NFL injuries leaked into an NBA game"
+        shot(page, "iphone-ask-injuries.png", full=True)
+        # Gemini refusal falls back to the app's analysis
+        page.fill("#ask-q", "fail-auth Embiid points")
+        tap_center(page, page.locator("[data-ask-run]"))
+        page.wait_for_selector(".ask-card.warn", timeout=15000)
+        text = clean(page)
+        assert "isn't valid" in text and "app analysis" in text and fake_key not in page.content()
+        assert not any(fake_key in c for c in console)
+        nav(page, "More")
+        tap_center(page, page.locator(".menu-item", has_text="Settings"))
+        tap_center(page, page.locator("[data-gem-remove]"))
+        assert "No key yet" in clean(page)
+        assert page.evaluate("() => localStorage.getItem('slump.geminiKey')") is None
+
         nav(page, "More")
         tap_center(page, page.locator(".menu-item", has_text="Settings"))
         text = clean(page)

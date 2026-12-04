@@ -33,6 +33,33 @@ function relabelPrices(p) {
   return changed ? { ...p, sides } : p;
 }
 
+/* Game notes with the injury lines rebuilt from this sport's ESPN list (older feeds mixed NBA and NFL
+   teams that share an abbreviation, e.g. PHI). Same wording and statuses as the pipeline. */
+const INJ_STATUSES = ["out", "doubtful", "questionable", "day-to-day"];
+function injuryLines(feed, g) {
+  const list = (feed && feed.injuries && feed.injuries[g.sport]) || null;
+  if (!Array.isArray(list)) return null;
+  return [g.away, g.home].map((abbr) => {
+    const rows = list.filter((x) => x && x.team === abbr && INJ_STATUSES.includes(String(x.status || "").toLowerCase()));
+    if (!rows.length) return `${abbr}: no one listed out or questionable on ESPN's injury report.`;
+    return `${abbr} injury report (ESPN): ` + rows.slice(0, 6).map((x) => `${x.player} (${x.status}${x.injury ? ", " + x.injury : ""})`).join("; ") + ".";
+  });
+}
+function gameNotes(feed, g) {
+  const paras = ((g && g.script && g.script.paras) || []).map(String);
+  const inj = g ? injuryLines(feed, g) : null;
+  if (!inj) return paras;
+  const isInj = (t) => /injury report \(ESPN\)|no one listed out or questionable/i.test(t);
+  return inj.concat(paras.filter((t) => !isInj(t)));
+}
+
+/* Market name without a leading "Player Name:" (some feeds repeat it). */
+function statTitle(p) {
+  const s = String((p && (p.stat_name || statShort(p.stat))) || "");
+  const pre = `${(p && p.player) || ""}:`;
+  return pre.length > 1 && s.toLowerCase().startsWith(pre.toLowerCase()) ? s.slice(pre.length).trim() : s;
+}
+
 function filterFeed(f) {
   if (!f || typeof f !== "object") return f;
   const keep = (x) => sportEnabled(x && x.sport) && appEnabled((x && (x.line_source || x.source)) || "Underdog");
@@ -197,5 +224,5 @@ window.Lib = {
   GUARD_LO, GUARD_HI, ENABLED_SPORTS, ENABLED_APPS, SHORT,
   sportEnabled, appEnabled, filterFeed, text, esc, num, guard, pct, fmt, initials,
   statShort, sideLabel, hex, etTime, etStamp, etDateKey, dayBucket, bestSide, bestScore,
-  playerKeyOf, pickText, statValues, styleNorm, isPaused, COMBOS, teamColor, hitLine, payoutTable, powerMult, independentChance, redact,
+  playerKeyOf, pickText, statValues, statTitle, injuryLines, gameNotes, styleNorm, isPaused, COMBOS, teamColor, hitLine, payoutTable, powerMult, independentChance, redact,
 };
