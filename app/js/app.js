@@ -51,8 +51,12 @@ function routeFromHash() {
   if (page === "player" && parts[1]) {
     state.screen = "player";
     state.playerKey = decodeURIComponent(parts.slice(1).join("/"));
+  } else if (page === "lab") {
+    state.screen = "lab";
+    if (parts[1] && window.Lab) { const id = decodeURIComponent(parts.slice(1).join("/")); if (routeFromHash._lab !== id) { routeFromHash._lab = id; Lab.open(id); } }
   } else if (page === "slip") state.screen = "slip";
   else if (page === "settings") state.screen = "settings";
+  else if (page === "more") state.screen = "more";
   else state.screen = "board";
 }
 function go(screen, extra) {
@@ -228,6 +232,7 @@ function renderPlayer() {
       ${p.line_source ? `<div class="card-meta">Line from ${Lib.esc(p.line_source)}</div>` : ""}
       <div class="sides">${sideBtn("over")}${sideBtn("under")}</div>
       ${why ? `<p class="prop-why">${Lib.esc(why)}</p>` : ""}
+      ${p.sport === "NBA" && !["SPREAD", "GAME_TOTAL", "TEAM_TOTAL"].includes(p.stat) ? `<button type="button" class="ghost lab-link" data-open-lab="${Lib.esc(p.id)}">🔬 Open in Prop Lab · graph & shot chart</button>` : ""}
     </article>`;
   }).join("");
   const mainStat = (props[0] && props[0].stat) || "PTS";
@@ -321,6 +326,24 @@ function renderSettings() {
     </div>`;
 }
 
+function renderLab() {
+  if (!state.feed) return renderNeedFeed();
+  return `${topbar("Prop Lab")}${window.Lab ? Lab.render(App) : `<div class="empty">Prop Lab failed to load.</div>`}`;
+}
+
+const MORE = [
+  ["lab", "🔬", "Prop Lab", "Graph, shot chart, play types, teammates, similar players (NBA)"],
+  ["slip", "🧾", "Slip Builder", "Onyx Odds default · type the payout"],
+  ["settings", "⚙️", "Settings", "GitHub token, reload board, rules"],
+];
+const SOON = ["Top Picks", "Game Lines", "Line movement", "Tracker", "Ask", "Model check", "Trends", "Cheat sheets", "Calculators"];
+function renderMore() {
+  return `${topbar("More")}
+    <div class="page-head"><h2>More</h2></div>
+    <div class="menu">${MORE.map(([id, ic, label, sub]) => `<button type="button" class="menu-item" data-go="${id}"><span class="mi-ic">${ic}</span><span class="mi-txt"><b>${label}</b><small>${sub}</small></span><span class="mi-go">›</span></button>`).join("")}</div>
+    <p class="note">Coming next on the phone app: ${SOON.join(", ")}. Until then they are on the Streamlit site and the desktop app.</p>`;
+}
+
 function renderNeedFeed() {
   return `${topbar("Board")}
     <div class="empty">
@@ -350,10 +373,14 @@ function nav() {
   const items = [
     ["board", "Board", "M3 5h8v8H3zM13 5h8v5h-8zM13 12h8v7h-8zM3 15h8v4H3z"],
     ["slip", "Slip", "M6 3h12v18H6z M9 7h6M9 11h6M9 15h4"],
-    ["settings", "Settings", "M12 8a4 4 0 100 8 4 4 0 000-8zm9 4l-2-.6a7 7 0 00-.4-1L20 8l-2-2-1.4.4a7 7 0 00-1-.4L15 4h-6l-.6 2a7 7 0 00-1 .4L6 6 4 8l1.4 1.4a7 7 0 00-.4 1L3 12l2 .6c.1.35.25.68.4 1L4 16l2 2 1.4-.4c.32.16.66.3 1 .4L9 20h6l.6-2c.34-.1.68-.24 1-.4l1.4.4 2-2-1.4-1.4c.15-.32.3-.65.4-1L21 12z"],
+    ["lab", "Prop Lab", "M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3M7.5 15h9"],
+    ["more", "More", "M4 6h16M4 12h16M4 18h16"],
+    ["settings-hidden", "Settings", "M12 8a4 4 0 100 8 4 4 0 000-8zm9 4l-2-.6a7 7 0 00-.4-1L20 8l-2-2-1.4.4a7 7 0 00-1-.4L15 4h-6l-.6 2a7 7 0 00-1 .4L6 6 4 8l1.4 1.4a7 7 0 00-.4 1L3 12l2 .6c.1.35.25.68.4 1L4 16l2 2 1.4-.4c.32.16.66.3 1 .4L9 20h6l.6-2c.34-.1.68-.24 1-.4l1.4.4 2-2-1.4-1.4c.15-.32.3-.65.4-1L21 12z"],
   ];
+  const tabs = items.filter((x) => x[0] !== "settings-hidden");
+  const onMore = ["more", "settings"].includes(state.screen);
   return `<nav class="nav" aria-label="Main">
-    ${items.map(([id, label, d]) => `<button type="button" class="nav-btn ${state.screen === id || (state.screen === "player" && id === "board") ? "on" : ""}" data-go="${id}">
+    ${tabs.map(([id, label, d]) => `<button type="button" class="nav-btn ${state.screen === id || (state.screen === "player" && id === "board") || (onMore && id === "more") ? "on" : ""}" data-go="${id}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="${d}"/></svg>
       ${label}${id === "slip" && state.slip.length ? ` (${state.slip.length})` : ""}
     </button>`).join("")}
@@ -386,8 +413,11 @@ function render() {
   if (state.screen === "player") body = renderPlayer();
   else if (state.screen === "slip") body = renderSlip();
   else if (state.screen === "settings") body = renderSettings();
+  else if (state.screen === "lab") body = renderLab();
+  else if (state.screen === "more") body = renderMore();
   else body = renderBoard();
   root.innerHTML = body + nav() + filtersSheet();
+  if (state.screen === "lab" && window.Lab && state.feed) Lab.bind(App);
   const search = document.getElementById("board-search");
   if (search) {
     search.addEventListener("input", (e) => { state.search = e.target.value; persist(); render(); const el = document.getElementById("board-search"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } });
@@ -411,8 +441,11 @@ function toggleLeg(propId, side) {
 }
 
 function onClick(e) {
-  const t = e.target.closest("[data-open-player],[data-go],[data-set-sport],[data-set-market],[data-set-book],[data-toggle-leg],[data-open-sheet],[data-close-sheet],[data-save-token],[data-clear-token],[data-refresh-feed],[data-clear-slip]");
+  const lt = e.target.closest("[data-lab-tab],[data-lab-side],[data-lab-sz],[data-lab-win],[data-lab-mate]");
+  if (lt && window.Lab && Lab.onClick(lt, App)) return;
+  const t = e.target.closest("[data-open-lab],[data-open-player],[data-go],[data-set-sport],[data-set-market],[data-set-book],[data-toggle-leg],[data-open-sheet],[data-close-sheet],[data-save-token],[data-clear-token],[data-refresh-feed],[data-clear-slip]");
   if (!t) return;
+  if (t.dataset.openLab) { location.hash = `#/lab/${encodeURIComponent(t.dataset.openLab)}`; return; }
   if (t.dataset.openPlayer) { go("player", t.dataset.openPlayer); return; }
   if (t.dataset.go) { go(t.dataset.go); return; }
   if (t.dataset.setSport) { state.sport = t.dataset.setSport; persist(); render(); return; }
@@ -475,6 +508,8 @@ async function boot() {
     loadRemoteFeed();
   }
 }
+
+const App = { state, render, go, toggleLeg: (id, side) => toggleLeg(id, side) };
 
 window.SlumpApp = {
   state, render, go, applyFeed, toggleLeg, boot, loadRemoteFeed,

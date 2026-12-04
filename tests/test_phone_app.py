@@ -1,108 +1,158 @@
-"""Phone PWA smoke: every main screen at iPhone size, and a real touch tap on a card."""
+"""Phone PWA smoke at iPhone size with real touch taps, plus desktop width.
+
+Needs a local static server on 8520 serving the repo root and a local, gitignored
+fixture at app/.local/feed.json (a copy of the desktop feed). Never commit the fixture.
+"""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 SHOTS = Path("/workspace/redesign-shots/phone-app")
-FIXTURE = Path("/tmp/gb48-phone/fixture-feed.json")
+FIXTURE = ROOT / "app" / ".local" / "feed.json"
 BASE = "http://127.0.0.1:8520/app/"
 IPHONE = dict(
-    viewport={"width": 390, "height": 844},
-    device_scale_factor=3,
-    is_mobile=True,
-    has_touch=True,
+    viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True,
     user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
 )
 DESKTOP = dict(viewport={"width": 1440, "height": 900})
 
 
 def load_fixture(page):
-    feed = json.loads(FIXTURE.read_text())
-    page.evaluate("(f) => window.SlumpApp.loadFeedObject(f)", feed)
-    page.wait_for_timeout(400)
+    page.wait_for_function("() => window.SlumpApp && window.SlumpApp.loadFeedObject")
+    page.evaluate("() => fetch('./.local/feed.json').then(r => r.json()).then(f => window.SlumpApp.loadFeedObject(f))")
+    page.wait_for_timeout(300)
 
 
-def assert_no_junk(text: str):
-    low = text.lower()
-    assert "traceback" not in low
-    assert "uncaught" not in low
-    assert "undefined" not in text
-    assert "None" not in text
+def clean(page):
+    text = page.inner_text("body")
+    for bad in ("undefined", "NaN", "None", "[object Object]", "null"):
+        assert bad not in text, f"{bad!r} painted on {page.url}"
+    assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1"), f"horizontal scroll on {page.url}"
+    return text
+
+
+def tap_center(page, loc):
+    loc.evaluate("el => el.scrollIntoView({block: 'center', inline: 'nearest'})")
+    page.wait_for_timeout(120)
+    box = loc.bounding_box()
+    assert box and box["width"] >= 44 and box["height"] >= 44, f"tap target too small: {box}"
+    page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.wait_for_timeout(350)
+
+
+def nav(page, label):
+    tap_center(page, page.locator(".nav-btn", has_text=label))
+
+
+def shot(page, name, full=False):
+    page.screenshot(path=str(SHOTS / name), full_page=full)
 
 
 def main():
     SHOTS.mkdir(parents=True, exist_ok=True)
-    assert FIXTURE.exists(), f"missing fixture {FIXTURE}"
+    assert FIXTURE.exists(), f"missing local fixture {FIXTURE}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", headless=True, args=["--no-sandbox"])
         ctx = browser.new_context(**IPHONE)
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-
         page.goto(BASE, wait_until="domcontentloaded")
-        page.wait_for_function("() => window.SlumpApp && window.SlumpApp.loadFeedObject")
+        page.evaluate("() => { localStorage.clear(); }")
+        page.reload(wait_until="domcontentloaded")
         load_fixture(page)
+
         page.wait_for_selector(".card")
-        body = page.inner_text("body")
-        assert "Slump" in body
         assert page.locator(".card").count() >= 4
-        assert_no_junk(body)
-        page.screenshot(path=str(SHOTS / "iphone-board.png"), full_page=False)
+        clean(page)
+        shot(page, "iphone-board.png")
 
-        # One-tap the first card at its center with the touch screen (not click).
-        box = page.locator(".card").first.bounding_box()
-        assert box and box["width"] > 40 and box["height"] > 40
-        page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        page.wait_for_timeout(500)
+        tap_center(page, page.locator(".card").first)
         assert page.locator(".side-btn").count() >= 2, "player detail did not open from a card tap"
-        assert "guarded" in (page.inner_text("body") or "")
-        page.screenshot(path=str(SHOTS / "iphone-player.png"), full_page=False)
+        assert "guarded" in clean(page)
+        shot(page, "iphone-player.png", full=True)
 
-        # Add a More leg, then open the slip.
-        page.locator(".side-btn").first.tap()
-        page.wait_for_timeout(200)
-        page.locator(".nav-btn", has_text="Slip").tap()
-        page.wait_for_timeout(400)
-        body = page.inner_text("body")
-        assert "Slip" in body
-        assert "Onyx Odds" in body
-        assert "None" not in body
-        assert "More" in body or "Less" in body
-        assert "Legs" in body and "0" not in page.locator(".summary").inner_text()
-        page.screenshot(path=str(SHOTS / "iphone-slip.png"), full_page=False)
+        tap_center(page, page.locator(".side-btn").first)
+        nav(page, "Slip")
+        text = clean(page)
+        assert "Onyx Odds" in text and page.locator(".leg").count() == 1
+        shot(page, "iphone-slip.png")
 
-        page.locator(".nav-btn", has_text="Settings").tap()
-        page.wait_for_timeout(300)
-        body = page.inner_text("body")
-        assert "GitHub token" in body
-        assert "Contents: Read" in body
-        page.screenshot(path=str(SHOTS / "iphone-settings.png"), full_page=False)
+        # Prop Lab: graph, shots, teammates, similar
+        nav(page, "Prop Lab")
+        try:
+            page.wait_for_selector(".lab-graph", timeout=8000)
+        except Exception:
+            print("DEBUG url", page.url)
+            raise
+        clean(page)
+        shot(page, "iphone-lab-graph.png")
+        tap_center(page, page.locator("[data-lab-tab=shots]"))
+        page.wait_for_selector(".lab-court, .empty")
+        text = clean(page)
+        assert page.locator(".lab-court").count() == 1, "no shot chart for the top NBA prop"
+        assert "Rank 1 = toughest defense" in text
+        page.locator(".lab-court-wrap").scroll_into_view_if_needed()
+        shot(page, "iphone-lab-shots.png", full=True)
+        tap_center(page, page.locator("[data-lab-sz=opp]"))
+        page.locator(".lab-court-wrap").scroll_into_view_if_needed()
+        shot(page, "iphone-lab-shots-defense.png", full=True)
+        tap_center(page, page.locator("[data-lab-tab=mates]"))
+        clean(page)
+        mates = page.locator("[data-lab-mate]")
+        if mates.count():
+            tap_center(page, mates.first)
+            assert "Filtered games" in clean(page)
+        shot(page, "iphone-lab-teammates.png")
+        tap_center(page, page.locator("[data-lab-tab=similar]"))
+        clean(page)
+        shot(page, "iphone-lab-similar.png", full=True)
 
-        page.locator(".nav-btn", has_text="Board").tap()
-        page.wait_for_timeout(300)
-        page.locator("button", has_text="Filters").tap()
+        # From a player page: open Embiid's lab if he is on the board
+        page.goto(BASE + "#/player/" + "NBA%7Cjoel%20embiid", wait_until="domcontentloaded")
+        load_fixture(page)
+        link = page.locator("[data-open-lab]")
+        if link.count():
+            tap_center(page, link.first)
+            page.wait_for_selector(".lab-body")
+            assert "Joel Embiid" in clean(page)
+            tap_center(page, page.locator("[data-lab-tab=shots]"))
+            page.locator(".lab-court-wrap").scroll_into_view_if_needed()
+            shot(page, "iphone-lab-embiid-shots.png", full=True)
+
+        nav(page, "More")
+        assert "Prop Lab" in clean(page)
+        shot(page, "iphone-more.png")
+        tap_center(page, page.locator(".menu-item", has_text="Settings"))
+        text = clean(page)
+        assert "GitHub token" in text and "Contents: Read" in text
+        shot(page, "iphone-settings.png")
+
+        nav(page, "Board")
+        tap_center(page, page.locator("button", has_text="Filters"))
         page.wait_for_selector(".sheet")
-        page.screenshot(path=str(SHOTS / "iphone-filters.png"), full_page=False)
-        page.locator("button", has_text="Done").tap()
-
+        shot(page, "iphone-filters.png")
+        tap_center(page, page.locator(".sheet button", has_text="Done"))
         ctx.close()
 
         desk = browser.new_context(**DESKTOP)
-        dpage = desk.new_page()
-        dpage.goto(BASE, wait_until="domcontentloaded")
-        dpage.wait_for_function("() => window.SlumpApp && window.SlumpApp.loadFeedObject")
-        feed = json.loads(FIXTURE.read_text())
-        dpage.evaluate("(f) => window.SlumpApp.loadFeedObject(f)", feed)
-        dpage.wait_for_selector(".card")
-        dpage.screenshot(path=str(SHOTS / "desktop-board.png"), full_page=False)
+        d = desk.new_page()
+        d.on("pageerror", lambda e: errors.append(str(e)))
+        d.goto(BASE, wait_until="domcontentloaded")
+        load_fixture(d)
+        d.wait_for_selector(".card")
+        clean(d)
+        shot(d, "desktop-board.png")
+        d.goto(BASE + "#/lab", wait_until="domcontentloaded")
+        load_fixture(d)
+        d.locator("[data-lab-tab=shots]").click()
+        clean(d)
+        shot(d, "desktop-lab-shots.png")
         desk.close()
         browser.close()
-
         if errors:
             raise SystemExit("page errors: " + " | ".join(errors))
         print("test_phone_app ok")

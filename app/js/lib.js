@@ -24,7 +24,7 @@ function filterFeed(f) {
   return {
     ...f,
     sports: (f.sports || []).filter(sportEnabled),
-    props: (f.props || []).filter(keep),
+    props: (f.props || []).filter((x) => keep(x) && !isPaused(x)),
     games: (f.games || []).filter((x) => sportEnabled(x && x.sport)),
     players: f.players ? pick(f.players) : f.players,
     injuries: f.injuries ? pick(f.injuries) : f.injuries,
@@ -153,9 +153,33 @@ function redact(text0) {
     .replace(/(authorization|token)\s*[:=]\s*\S+/gi, "$1: [redacted]");
 }
 
+
+// Combo stats -> parts (engine rule), and per-game values aligned with player.log (ported from desktop core.js).
+const COMBOS = { PR: ["PTS", "REB"], PA: ["PTS", "AST"], RA: ["REB", "AST"], PRA: ["PTS", "REB", "AST"], STOCKS: ["STL", "BLK"],
+  PASS_RUSH_YDS: ["PASS_YDS", "RUSH_YDS"], RUSH_REC_YDS: ["RUSH_YDS", "REC_YDS"] };
+function statValues(pl, code) {
+  if (!pl) return null;
+  if (pl.vals && Array.isArray(pl.vals[code])) return pl.vals[code];
+  const log = pl.log || [];
+  if (COMBOS[code]) {
+    const parts = COMBOS[code];
+    return log.map((g) => (parts.every((c) => g.s && num(g.s[c]) != null) ? parts.reduce((a, c) => a + g.s[c], 0) : null));
+  }
+  return log.map((g) => (g.s && num(g.s[code]) != null ? g.s[code] : null));
+}
+// Name key used by feed.style (desktop proplab.js norm()).
+function styleNorm(name) {
+  let s = String(name || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\x00-\x7f]/g, "");
+  s = s.replace(/[.'’`-]/g, "").trim().replace(/\s+(jr|sr|ii|iii|iv|v)$/, "");
+  return s.replace(/\s+/g, " ").trim();
+}
+// Quarter / half props are paused: never show them even if a feed carries one.
+const PAUSED_RE = /(^|_)(Q[1-4]|[1-4]Q|1H|2H|H1|H2)(_|$)|QUARTER|HALF/i;
+function isPaused(p) { return PAUSED_RE.test(String((p && p.stat) || "")) || PAUSED_RE.test(String((p && p.stat_name) || "")); }
+
 window.Lib = {
   GUARD_LO, GUARD_HI, ENABLED_SPORTS, ENABLED_APPS, SHORT,
   sportEnabled, appEnabled, filterFeed, text, esc, num, guard, pct, fmt, initials,
   statShort, sideLabel, hex, etTime, etStamp, etDateKey, dayBucket, bestSide, bestScore,
-  playerKeyOf, pickText, teamColor, hitLine, payoutTable, powerMult, independentChance, redact,
+  playerKeyOf, pickText, statValues, styleNorm, isPaused, COMBOS, teamColor, hitLine, payoutTable, powerMult, independentChance, redact,
 };
