@@ -33,11 +33,13 @@
     .card { margin-top: 22px; text-align: left; background: #0a0a0a; border: 1px solid rgba(59,130,246,.2);
       border-radius: 16px; padding: 14px 16px; }
     .card b { color: #bfdbfe; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; }
+    .old { margin: 14px 0 0; font-size: .8rem; }
+    .old a { color: #9a9aaa; display: inline-block; padding: 12px 8px; min-height: 44px; box-sizing: border-box; }
     .hint { margin: 6px 0 0; font-size: .86rem; color: #9a9aaa; }
   </style>
   <script>
-    const APP = "https://slumpsports.streamlit.app";
-    // In standalone (home-screen icon), go straight to the app.
+    const APP = "./app/";
+    // In standalone (home-screen icon), go straight to the phone app.
     if (window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone) {
       location.replace(APP);
     }
@@ -49,8 +51,9 @@
     <h1>Slump <span>Sports</span></h1>
     <p>Graded player props, game lines and your slip, on your phone.</p>
     <div class="chips"><span>NBA</span><span>NFL</span><span>MLB</span></div>
-    <a class="btn" href="https://slumpsports.streamlit.app">Open Slump Sports</a>
-    <p class="hint" style="margin-top:14px"><a href="./app/">New phone app</a> — board, player cards and slip. Add a GitHub token in Settings. The Streamlit site stays available above.</p>
+    <a class="btn" href="./app/">Open Slump Sports</a>
+    <p class="hint" style="margin-top:12px">First time: add your GitHub token in the app's Settings.</p>
+    <p class="old"><a href="https://slumpsports.streamlit.app">Old site (Streamlit)</a></p>
     <div class="card"><b>Add to home screen</b>
       <p class="hint">iPhone: Share → Add to Home Screen.<br>Android: Menu → Add to Home screen.<br>Then open it from the icon to launch the app full screen.</p></div>
   </div>
