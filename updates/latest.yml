@@ -1,8 +1,8 @@
-version: 1.7.3
+version: 1.7.4
 files:
-  - url: https://github.com/Kvngslump/slump-sports/releases/download/desktop-v1.7.3/SlumpSports-Setup-1.7.3.exe
-    sha512: z1BjEuyHxYQPtNij+NEnNYmq7+JwSg6XoZtsk30f9uYRpvYW4lrL19J4Q7VDCRaZEH3sWIEVwNxYJxpJAP/A+Q==
-    size: 121973905
-path: https://github.com/Kvngslump/slump-sports/releases/download/desktop-v1.7.3/SlumpSports-Setup-1.7.3.exe
-sha512: z1BjEuyHxYQPtNij+NEnNYmq7+JwSg6XoZtsk30f9uYRpvYW4lrL19J4Q7VDCRaZEH3sWIEVwNxYJxpJAP/A+Q==
-releaseDate: '2026-12-05T03:13:40.406Z'
+  - url: https://github.com/Kvngslump/slump-sports/releases/download/desktop-v1.7.4/SlumpSports-Setup-1.7.4.exe
+    sha512: zpEEttcPVd61uJ4rP+uKYlubJ4sj6uVRz3OpjXimFdLyIQFrsRJr8CDXXRoJFwWo6RTbdDGkBQXTWonLCYtENg==
+    size: 121974247
+path: https://github.com/Kvngslump/slump-sports/releases/download/desktop-v1.7.4/SlumpSports-Setup-1.7.4.exe
+sha512: zpEEttcPVd61uJ4rP+uKYlubJ4sj6uVRz3OpjXimFdLyIQFrsRJr8CDXXRoJFwWo6RTbdDGkBQXTWonLCYtENg==
+releaseDate: '2026-12-05T06:11:09.266Z'
