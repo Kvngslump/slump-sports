@@ -35,7 +35,7 @@ with sync_playwright() as pw:
             if btn.count(): btn.click(); p.wait_for_timeout(100)
             ab = p.locator("[data-ask-prop]").first
             if ab.count(): ab.click(); p.wait_for_timeout(300); grab(p, f"ask {pr['stat']}")
-    for r in ["slip","lab","more","settings","picks","games","moves","tracker","ask","modelcheck","trends","cheats","calc"]:
+    for r in ["slip","lab","more","settings","picks","games","moves","tracker","ask","modelcheck","trends","cheats","calc","throwback"]:
         p.evaluate(f"()=>location.hash='#/{r}'"); p.wait_for_timeout(350); grab(p, r)
     for sel in ["[data-lab-tab=research]", "[data-rs-sheet='1']", "[data-lab-tab=graph]", "[data-lab-tab=shots]","[data-lab-tab=mates]","[data-lab-tab=similar]"]:
         p.evaluate("()=>{location.hash='#/lab'; Bridge.ui.rsSheet=false; SlumpApp.render()}"); p.wait_for_timeout(300)

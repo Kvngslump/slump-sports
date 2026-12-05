@@ -477,7 +477,7 @@ function render() {
   root.innerHTML = body + nav();
   if (state.screen === "lab" && window.Lab && state.feed) Lab.bind(App);
   const scr = window.Views && Views.screens[state.screen];
-  if (scr && scr.bind && state.feed) scr.bind(App);
+  if (scr && scr.bind && (state.feed || scr.noFeed)) scr.bind(App);
   const gk = document.getElementById("gemini-key");
   if (gk) gk.addEventListener("keydown", (e) => { if (e.key === "Enter") { const b = document.querySelector("[data-gem-save]"); if (b) b.click(); } });
   const stake = document.getElementById("slip-stake");

@@ -19,7 +19,7 @@ ROUTES = [
     ("board", "#/board"), ("player", "#/player/NBA%7Cjoel%20embiid"), ("slip", "#/slip"), ("lab", "#/lab"),
     ("more", "#/more"), ("settings", "#/settings"), ("picks", "#/picks"), ("games", "#/games"), ("moves", "#/moves"),
     ("tracker", "#/tracker"), ("ask", "#/ask"), ("modelcheck", "#/modelcheck"), ("trends", "#/trends"),
-    ("cheats", "#/cheats"), ("calc", "#/calc"),
+    ("cheats", "#/cheats"), ("calc", "#/calc"), ("throwback", "#/throwback"),
 ]
 BAD = ("undefined", "NaN", "None", "[object Object]", "null")
 SMALL = dict(IPHONE, viewport={"width": 360, "height": 740})

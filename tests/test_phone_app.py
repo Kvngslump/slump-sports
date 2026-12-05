@@ -5,6 +5,8 @@ fixture at app/.local/feed.json (a copy of the desktop feed). Never commit the f
 """
 from __future__ import annotations
 
+import os
+
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -12,7 +14,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 SHOTS = Path("/workspace/redesign-shots/phone-app")
 FIXTURE = ROOT / "app" / ".local" / "feed.json"
-BASE = "http://127.0.0.1:8520/app/"
+BASE = os.environ.get("PHONE_APP_BASE", "http://127.0.0.1:8520/app/")
 IPHONE = dict(
     viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True,
     user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
