@@ -85,3 +85,23 @@
 .tb-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 6px; }
 .tb-table th, .tb-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,.08); }
 .tb-table th { font-size: 11px; text-transform: uppercase; color: #9ca3af; }
+
+/* v2: modes, stats, difficulty, sim */
+.tbk .tb-opt { margin: 10px 0; } .tbk .tb-opt > small { display: block; margin: 0 0 4px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #9ca3af; font-size: 11px; }
+.tbk .tb-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.tbk .tb-sg { flex: 1 1 0; min-width: 64px; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: #0c0c0e; color: #d1d5db; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+.tbk .tb-sg.on { background: #2563eb; border-color: #3b82f6; color: #fff; }
+.tbk .tb-pill.sim { border-color: rgba(59,130,246,.9); background: rgba(37,99,235,.35); color: #fff; }
+.tbk .tb-modebar { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.tbk .tb-practice.sim { border-style: solid; border-color: rgba(59,130,246,.7); background: rgba(37,99,235,.16); }
+.tbk .tb-pv { display: block; margin-top: 8px; padding: 5px 8px; border-radius: 8px; background: rgba(37,99,235,.18); border: 1px solid rgba(59,130,246,.4); color: #bfdbfe; font-size: 12px; text-align: center; }
+.tbk .tb-pv b { color: #fff; }
+.tbk .tb-h.hid { border-style: dashed; color: #6b7280; } .tbk .tb-h.hid b { color: #6b7280; }
+.tbk .tb-sim-badge { display: inline-block; padding: 1px 7px; border-radius: 999px; background: #2563eb; color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+.tbk .tb-ev { margin: 4px 0 2px; font-size: 13px; color: #bfdbfe; min-height: 18px; }
+.tbk .tb-verdict small { display: block; margin-top: 4px; color: #9ca3af; }
+.tbk .tb-det { margin: 8px 0 12px; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; background: #0c0c0e; padding: 0 12px; }
+.tbk .tb-det summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: #bfdbfe; }
+.tbk .tb-achs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.tbk .tb-ach { padding: 9px 10px; border: 1px dashed rgba(255,255,255,.14); border-radius: 12px; background: #0a0a0c; opacity: .65; }
+.tbk .tb-ach b { display: block; font-size: 14px; } .tbk .tb-ach.got { opacity: 1; border-style: solid; border-color: rgba(34,197,94,.55); } .tbk .tb-ach.got b { color: #22c55e; }

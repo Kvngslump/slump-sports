@@ -32,7 +32,7 @@ def shot(page, name):
 
 
 def board(page):
-    return page.evaluate("() => { const b = Throwback.state.run.board; return {line: b.line, need: b.need, cards: b.cards.map(c => ({team: c.team, pts: c.pts, name: c.name}))}; }")
+    return page.evaluate("() => { const b = Throwback.state.run.board; return {line: b.line, need: b.need, cards: b.cards.map(c => ({team: c.team, pts: c.val, name: c.name}))}; }")
 
 
 def pick_clearers(page, want_fail=False):
@@ -98,6 +98,101 @@ def offline_cache(browser):
     ctx.close()
 
 
+def reload_home(page):
+    page.reload()
+    page.wait_for_function("() => document.querySelector('[data-tb=start]') && !document.querySelector('[data-tb=start]').disabled", timeout=20000)
+
+
+def seg(page, k, v):
+    tap_center(page, page.locator(f"[data-tb='set'][data-k='{k}'][data-v='{v}']"))
+
+
+def sim_flow(browser):
+    """Sim mode: mode/stat/difficulty controls, hidden hints on Hard, preview toggle, simulated replay, labels, sim stats."""
+    ctx = browser.new_context(**IPHONE)
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    # no __tbSeed here: this context uses the crypto-seeded generator, so every run differs
+    page.add_init_script("window.__tbFixtureUrl = './.local/throwback.json.gz';")
+    page.goto(BASE); page.evaluate("() => localStorage.clear()")
+    page.goto(BASE + "#/throwback")
+    page.wait_for_function("() => document.querySelector('[data-tb=start]') && !document.querySelector('[data-tb=start]').disabled", timeout=20000)
+    seg(page, "mode", "sim"); seg(page, "stat", "REB"); seg(page, "diff", "hard")
+    text = check(page, "sim home")
+    assert "How the sim works" in text and "Sim preview" in text and "Hard: 2 of 3 hints" in text
+    assert page.locator("[data-tb='preview']").count() == 1
+    tap_center(page, page.locator("[data-tb='preview']"))
+    assert page.evaluate("() => Throwback._stats().set.preview") is True
+    tap_center(page, page.locator("summary", has_text="How the sim works"))
+    shot(page, "throwback-sim-01-home.png")
+    firsts = []
+    for n in range(2):
+        tap_center(page, page.locator("[data-tb='start']"))
+        page.wait_for_selector(".tb-card")
+        text = check(page, "sim pick")
+        assert "Simulated matchups" in text and "Sim · REB · Hard" in text and "RPG" in text
+        assert page.locator(".tb-h.hid").count() == 10, "Hard hides one hint per card"
+        assert page.locator(".tb-pv").count() == 10, "preview shows a sim share on every card"
+        assert all(0 <= int(x) <= 100 for x in re.findall(r"Clears in (\d+)% of 1,000 sims", text))
+        assert page.locator("#tb-time").inner_text() in ("15s", "14s")
+        firsts.append(page.evaluate("() => Throwback.state.run.board.cards.map(c => c.key).join('|')"))
+        if n == 0:
+            shot(page, "throwback-sim-02-pick-hard-preview.png")
+            reload_home(page)
+    assert firsts[0] != firsts[1], "sim boards differ run to run (crypto seed)"
+    assert page.evaluate("() => Throwback.state.run.seeded") == "crypto"
+    # play one rung: pick clearers, lock, replay, skip
+    pick_clearers(page)
+    tap_center(page, page.locator("[data-tb='lock']"))
+    page.wait_for_selector(".tb-rp"); page.wait_for_timeout(1500)
+    text = check(page, "sim replay")
+    assert "Simulated" in text and "projected" in text and "Min " in text
+    shot(page, "throwback-sim-03-replay.png")
+    sk = page.locator("[data-tb='skip']")
+    if sk.is_enabled():
+        tap_center(page, sk)
+    after = page.evaluate("() => Throwback.state.rp.cards.map(x => [x.shown, x.d, x.landed])")
+    assert all(d < 0 or l or s <= d for s, d, l in after), after
+    page.wait_for_selector(".tb-banner", timeout=20000)
+    text = check(page, "sim result")
+    assert "Line Cleared" in text and "simulated, not real games" in text.lower() and "% of sims clear" in text and "simulated ·" in text.lower(), text
+    shot(page, "throwback-sim-04-result.png")
+    tap_center(page, page.locator("[data-tb='climb']")); page.wait_for_selector(".tb-card")
+    reload_home(page)
+    # every stat opens and plays a rung with no NaN (Easy, timer off so nothing expires)
+    seg(page, "diff", "easy")
+    for stat in ("PTS", "AST", "3PM", "PRA"):
+        seg(page, "stat", stat)
+        tap_center(page, page.locator("[data-tb='start']")); page.wait_for_selector(".tb-card")
+        text = check(page, f"sim {stat} pick")
+        assert {"PTS": "PPG", "AST": "APG", "3PM": "3PM/g", "PRA": "PRA avg"}[stat] in text
+        pick_clearers(page); run_to_result(page)
+        assert "Line Cleared" in check(page, f"sim {stat} result")
+        if stat == "PRA":
+            shot(page, "throwback-sim-05-pra-result.png")
+        tap_center(page, page.locator("[data-tb='end']")) if page.locator("[data-tb='end']").count() else tap_center(page, page.locator("[data-tb='cash']"))
+        page.evaluate("() => { Throwback.state.screen = 'home'; Throwback.state.run = null; }")
+        page.reload(); page.wait_for_function("() => document.querySelector('[data-tb=start]') && !document.querySelector('[data-tb=start]').disabled", timeout=20000)
+    # Real games with another stat
+    seg(page, "mode", "real"); seg(page, "stat", "REB")
+    tap_center(page, page.locator("[data-tb='start']")); page.wait_for_selector(".tb-card")
+    text = check(page, "real REB pick")
+    assert "RPG" in text and "Sim ·" not in text and page.locator(".tb-pv").count() == 0
+    # sim stats tab
+    reload_home(page)
+    tap_center(page, page.locator("[data-tb='stats']"))
+    tap_center(page, page.locator("[data-tb='smode'][data-v='sim']"))
+    text = check(page, "sim stats")
+    assert "Sim tallies are separate" in text and "Minutes 36+" in text and "achievements" in text.lower() and "sim clear" in text.lower()
+    st = page.evaluate("() => Throwback._stats()")
+    assert st["sim"]["runs"] >= 1 and st["real"]["runs"] == 0 and st["ach"].get("sim1") and st["ach"].get("first")
+    assert sum(b["seen"] for b in st["sim"]["buckets"].values()) > 10
+    shot(page, "throwback-sim-06-stats.png")
+    assert not errors, errors
+    ctx.close()
+
+
 def main():
     SHOTS.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
@@ -155,7 +250,7 @@ def main():
         text = check(page, "end")
         assert "Run summary" in text and "Personal best" in text
         shot(page, "throwback-08-summary.png")
-        score1 = page.evaluate("() => Throwback._stats().bestScore")
+        score1 = page.evaluate("() => Throwback._stats().real.bestScore")
         assert score1 > 0
 
         # run 2: cash out after rung 2, then a bust and a timeout
@@ -170,7 +265,7 @@ def main():
         tap_center(page, page.locator("[data-tb='cash']"))
         text = check(page, "cashed")
         assert "You cashed out" in text and "300 practice pts" in text, text[:300]
-        assert page.evaluate("() => Throwback._stats().cashN") >= 2
+        assert page.evaluate("() => Throwback._stats().real.cashN") >= 2
 
         # run 3: bust on rung 1 (one miss is enough)
         page.evaluate("() => { window.__tbSeed = 4242; }")
@@ -197,18 +292,18 @@ def main():
         page.evaluate("() => { window.__tbSeed = 99; }")
         tap_center(page, page.locator("[data-tb='start']"))
         page.wait_for_selector(".tb-card")
-        before = page.evaluate("() => Throwback._stats().timeouts")
+        before = page.evaluate("() => Throwback._stats().real.timeouts")
         page.evaluate("() => { Throwback.state.run.deadline = Date.now() - 1; }")
         page.wait_for_selector(".tb-banner", timeout=5000)
         text = check(page, "time up")
         assert "Time ran out" in text
-        assert page.evaluate("() => Throwback._stats().timeouts") == before + 1
+        assert page.evaluate("() => Throwback._stats().real.timeouts") == before + 1
         shot(page, "throwback-10-time-up.png")
 
         # timer off persists and shows "Timer off"
         tap_center(page, page.locator("[data-tb='home']"))
         tap_center(page, page.locator("[data-tb='timer']"))
-        assert page.evaluate("() => Throwback._stats().timerOn") is False
+        assert page.evaluate("() => Throwback._stats().set.timerOn") is False
         tap_center(page, page.locator("[data-tb='start']"))
         page.wait_for_selector(".tb-card")
         assert "Timer off" in page.inner_text("body") and page.locator("#tb-bar").count() == 0
@@ -220,12 +315,14 @@ def main():
         page.wait_for_selector(".tb-how")
         tap_center(page, page.locator("[data-tb='stats']"))
         text = check(page, "stats")
-        for k in ("Runs", "Best rung", "Avg cash-out", "Minutes 36+", "Fast pace", "Weak defense", "Season PPG at or above the line", "Cleared when shown"):
+        for k in ("Runs", "Best rung", "Avg cash-out", "Minutes 36+", "Fast pace", "Weak defense", "Season average at or above the line", "Cleared when shown"):
             assert k in text, f"{k} missing from stats"
         shot(page, "throwback-11-stats.png")
         st = page.evaluate("() => Throwback._stats()")
-        assert st["runs"] >= 4 and st["bestRung"] == 7 and st["bestScore"] >= score1
-        assert sum(b["seen"] for k, b in st["buckets"].items() if k.startswith("min:")) > 10
+        r = st["real"]
+        assert r["runs"] >= 4 and r["bestRung"] == 7 and r["bestScore"] >= score1 and st["streak"]["best"] >= 7
+        assert sum(b["seen"] for k, b in r["buckets"].items() if k.startswith("min:")) > 10
+        assert "achievements" in text.lower() and "top of the ladder" in text.lower() and st["ach"].get("top")
 
         # offline: the shell and cached data still open the game (data from the fixture hook is not cached; use the IndexedDB path)
         assert not errors, errors
@@ -239,6 +336,7 @@ def main():
         d.wait_for_selector(".tb-card")
         assert d.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1")
         d.screenshot(path=str(SHOTS / "throwback-12-desktop-width.png"))
+        sim_flow(browser)
         offline_cache(browser)
         browser.close()
     print("test_throwback_phone ok")
