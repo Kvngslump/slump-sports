@@ -122,9 +122,9 @@
   }
   function styleView(feed, p) {
     const st = feed.style;
-    if (!st) return { available: false, reason: "Play-type and shot-zone data: data unavailable. It comes from the desktop app's NBA tracking pull." };
+    if (!st) return { available: false, reason: "Play-type and shot-zone data: data unavailable. The morning board job publishes it automatically.", me: false, no_shot_data_yet: false };
     const me = (st.players || {})[L.styleNorm(p.player)];
-    const opp = p.opp ? (st.teams || {})[p.opp] : null;
+    const opp = p.opp ? (st.teams || {})[L.teamKey(p.opp, st.teams || {})] : null;
     const lg = st.league || {};
     const labels = Object.fromEntries((st.playtypes || []).map((x) => [x.id, x.label]));
     const zones = [];
@@ -147,7 +147,11 @@
       const o = ((opp && opp.play) || {})[pt] || {};
       return { label: labels[pt] || pt, poss_pct: d.poss_pct, ppp: d.ppp, opp_ppp: o.ppp, opp_rank: o.rank, n: ((lg.play || {})[pt] || {}).n_teams || 30 };
     }).sort((a, b) => (b.poss_pct || 0) - (a.poss_pct || 0));
-    return { available: zones.length > 0 || play.length > 0, me: !!me, opp: p.opp, oppFound: !!opp, zones, pills, play, asof: st.asof };
+    const available = zones.length > 0 || play.length > 0;
+    const noYet = !me || !Object.keys((me && me.zones) || {}).length || Object.values(me.zones).every((z) => !z || !z.fga);
+    let reason = null;
+    if (!available) reason = noYet ? `No shot data yet for ${p.player}.` : `${p.player}: data unavailable in the NBA.com style data.`;
+    return { available, reason, me: !!me, no_shot_data_yet: !!noYet, opp: p.opp, oppFound: !!opp, zones, pills, play, asof: st.asof };
   }
   function courtSvg(zones, mode) {
     const by = Object.fromEntries((zones || []).map((z) => [z.zone, z]));
@@ -172,9 +176,25 @@
     out.push("</svg>");
     return out.join("");
   }
+  function requestShotzones(p) {
+    if (!p || !p.player || !window.Feed || !Feed.downloadShotzones) return;
+    const lab = (window.state || window.LabState || {});
+    const tried = (window.__szTried = window.__szTried || {});
+    if (tried[p.player]) return;
+    tried[p.player] = true;
+    Feed.downloadShotzones().then((r) => {
+      if (!r || !r.ok || !r.data) return;
+      const host = window.SlumpApp || window.App;
+      const feed = host && host.state && host.state.feed;
+      if (!feed) return;
+      Feed.applyStyle(feed, r.data);
+      if (host && typeof host.render === "function") host.render();
+    }).catch(() => {});
+  }
   function tabShots(feed, p) {
     const sv = styleView(feed, p);
-    if (!sv.available) return `<div class="empty"><b>Shot chart</b>${L.esc(sv.reason || `${p.player}: ${UNAVAILABLE} in the NBA.com style data.`)}</div>`;
+    if (p && (!sv.available || sv.no_shot_data_yet)) requestShotzones(p);
+    if (!sv.available) return `<div class="empty"><b>Shot chart</b>${L.esc(sv.reason || `No shot data yet for ${p.player}.`)}</div>`;
     const toggles = `<div class="chips" style="padding:0 0 8px">${[["player", "Player"], ["opp", "Opp defense"]].map(([k, l]) =>
       `<button type="button" class="chip ${lab.sz === k ? "on" : ""}" data-lab-sz="${k}">${l}</button>`).join("")}</div>`;
     const tone = { tough: "bad", soft: "good" };
@@ -187,7 +207,7 @@
       ${sv.play.slice(0, 8).map((r) => `<tr><td>${L.esc(r.label)}</td><td>${L.esc(pctLabel(r.poss_pct) || "—")}</td><td>${L.esc(L.fmt(r.ppp, 2))}</td><td>${L.esc(L.fmt(r.opp_ppp, 2))}</td>
         <td class="${tone[rankTone(r.opp_rank, r.n)] || ""}">${r.opp_rank != null ? "#" + L.esc(r.opp_rank) : "—"}</td></tr>`).join("")}</tbody></table></div>`
       : `<p class="note" style="margin:8px 0">Play types for ${L.esc(p.player)}: ${UNAVAILABLE}.</p>`;
-    const cap = `${sv.asof ? `NBA.com data as of ${L.esc(sv.asof)}. ` : ""}${sv.opp ? (sv.oppFound ? `Opponent ${L.esc(sv.opp)}. ` : `No style row for ${L.esc(sv.opp)}, so defense ranks show —. `) : "No opponent on this prop. "}${sv.me ? "" : `${L.esc(p.player)} has no shot-zone row; zones show the defense only. `}Rank 1 = toughest defense. Green = ranks 20–30, red = top 10.`;
+    const cap = `${sv.asof ? `NBA.com data as of ${L.esc(sv.asof)}. ` : ""}${sv.opp ? (sv.oppFound ? `Opponent ${L.esc(sv.opp)}. ` : `No style row for ${L.esc(sv.opp)}, so defense ranks show —. `) : "No opponent on this prop. "}${sv.me ? "" : `No shot data yet for ${L.esc(p.player)}; the court shows the defense only. `}Rank 1 = toughest defense. Green = ranks 20–30, red = top 10.`;
     return `${toggles}<p class="note" style="margin:0 0 8px">${cap}</p>
       <div class="lab-court-wrap">${courtSvg(sv.zones, lab.sz)}</div>
       <div class="lab-pills">${pills}</div>

@@ -278,6 +278,15 @@ function statValues(pl, code) {
   return log.map((g) => (g.s && num(g.s[code]) != null ? g.s[code] : null));
 }
 // Name key used by feed.style (desktop proplab.js norm()).
+function teamKey(abbr, teams) {
+  const aliases = { NYK: "NY", GSW: "GS", SAS: "SA", NOP: "NO", NOLA: "NO", UTA: "UTAH", WAS: "WSH", PHO: "PHX", BRK: "BKN", CHO: "CHA" };
+  const a = String(abbr || "").toUpperCase().trim();
+  const mapped = aliases[a] || a;
+  if (!teams) return mapped;
+  if (teams[mapped]) return mapped;
+  if (teams[a]) return a;
+  return mapped;
+}
 function styleNorm(name) {
   let s = String(name || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\x00-\x7f]/g, "");
   s = s.replace(/[.'’`-]/g, "").trim().replace(/\s+(jr|sr|ii|iii|iv|v)$/, "");
@@ -291,5 +300,5 @@ window.Lib = {
   GUARD_LO, GUARD_HI, ENABLED_SPORTS, ENABLED_APPS, SHORT,
   sportEnabled, appEnabled, filterFeed, text, esc, num, guard, pct, fmt, initials,
   statShort, statLong, label, humanize, sideLabel, hex, etTime, etStamp, etDateKey, dayBucket, bestSide, bestScore,
-  playerKeyOf, pickText, statValues, statTitle, injuryLines, gameNotes, styleNorm, isPaused, COMBOS, teamColor, hitLine, payoutTable, powerMult, gameLegView, flexExpected, signedNum, independentChance, redact,
+  playerKeyOf, pickText, statValues, statTitle, injuryLines, gameNotes, styleNorm, teamKey, isPaused, COMBOS, teamColor, hitLine, payoutTable, powerMult, gameLegView, flexExpected, signedNum, independentChance, redact,
 };
