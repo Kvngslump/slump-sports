@@ -54,7 +54,7 @@
   // Route the desktop modules' data-rs-* / data-tbl-* events before the phone's own click handler.
   const owns = (el) => el && el.dataset && Object.keys(el.dataset).some((k) => /^(rs|tbl)[A-Z]/.test(k));
   function target(e) { let el = e.target; while (el && el !== document.body) { if (owns(el)) return el; el = el.parentElement; } return null; }
-  for (const type of ["click", "input", "change"]) {
+  for (const type of ["click", "input", "change", "keydown", "blur"]) {
     document.addEventListener(type, (e) => {
       const t = target(e);
       if (!t) return;

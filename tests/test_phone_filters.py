@@ -59,6 +59,38 @@ def main():
         assert low != high, (low, high)
         shot(page, "filters-02-alt-line.png")
         tap_center(page, page.locator("[data-rs-line-reset]"))
+        page.wait_for_timeout(200)
+
+        # typable exact line (kept as typed, not force-rounded) and −/+ 0.5 buttons
+        for sel in (".rs-step[data-rs-line-step='-0.5']", ".rs-step[data-rs-line-step='0.5']", "#rs-line-input", "[data-rs-line-reset]"):
+            box = page.locator(sel).first.bounding_box()
+            assert box and box["width"] >= 44 and box["height"] >= 44, f"{sel} too small: {box}"
+        inp = page.locator("#rs-line-input")
+        inp.click()
+        inp.fill("24.3")
+        inp.press("Enter")
+        page.wait_for_timeout(250)
+        assert page.input_value("#rs-line-input") == "24.3"
+        assert page.inner_text("#rs-line-val") == "24.3"
+        assert page.evaluate("() => window.S.R.state().line[window.S.R.state().code]") == 24.3
+        shot(page, "alt-line-typed.png")
+        tap_center(page, page.locator("[data-rs-line-step='0.5']"))
+        page.wait_for_timeout(200)
+        assert page.inner_text("#rs-line-val") == "24.8"
+        inp.fill("40.3")
+        inp.press("Enter")
+        page.wait_for_timeout(300)
+        assert page.inner_text("#rs-line-val") == "40.3"
+        assert float(page.evaluate("() => document.getElementById('rs-line').max")) >= 40.3
+        shot(page, "alt-line-stepper.png")
+        prev = page.inner_text("#rs-line-val")
+        inp.fill("nope")
+        inp.press("Enter")
+        page.wait_for_timeout(200)
+        assert page.inner_text("#rs-line-val") == prev
+        assert page.input_value("#rs-line-input") == prev
+        tap_center(page, page.locator("[data-rs-line-reset]"))
+        page.wait_for_timeout(200)
 
         # (a) filter sheet: quick filters recompute L5/L10/L15/Season/H2H, avg, median and the chart
         tap_center(page, page.locator(".rs-bar [data-rs-sheet='1']"))

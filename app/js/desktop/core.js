@@ -1,4 +1,4 @@
-/* Vendored unchanged from slump-desktop app/js/core.js @ 68683ac by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
+/* Vendored unchanged from slump-desktop app/js/core.js @ 08409e0 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
 /* Slump Sports native board: shared state, helpers and feed indexes.
    Every number on screen comes from the feed (data branch) or ESPN's public scoreboard.
    Missing data shows an empty state; nothing is invented. */
@@ -42,6 +42,7 @@ window.S = (function () {
     { id: "trends", label: "Trends", icon: "📉" },
     { id: "cheats", label: "Cheat Sheets", icon: "📑" },
     { id: "calc", label: "Calculators", icon: "🧮" },
+    { id: "throwback", label: "Throwback", icon: "⏪" },
     { id: "ask", label: "Ask", icon: "🧠" },
     { id: "mc", label: "Monte Carlo", icon: "🎲" },
     { id: "lines", label: "Line Movement", icon: "📈" },
@@ -405,8 +406,9 @@ window.S = (function () {
     const b = state.build || {};
     const busy = ["dispatching", "queued", "in_progress"].includes(b.phase);
     const cool = !busy && b.cooldownLeftMs > 0;
-    const label = busy ? (b.phase === "in_progress" ? "Building… (running)" : "Building… (queued)") : cool ? `Build today's board (wait ${Math.ceil(b.cooldownLeftMs / 60000)} min)` : "Build today's board";
-    const status = b.phase && b.phase !== "idle" ? `<span class="build-status ${b.phase}">${esc(b.message || "")}${b.runUrl && b.phase !== "dispatching" ? ` <a href="#" data-open-url="${esc(b.runUrl)}">run</a>` : ""}</span>` : "";
+    const label = busy ? (b.phase === "in_progress" ? "Building… (running)" : b.phase === "dispatching" ? "Dispatching…" : "Building… (waiting in line)") : cool ? `Build today's board (wait ${Math.ceil(b.cooldownLeftMs / 60000)} min)` : "Build today's board";
+    const phaseLabel = { dispatching: "Dispatching", queued: "Waiting in line", in_progress: "Running", done: "Done — reloading", failed: "Failed" }[b.phase];
+    const status = b.phase && b.phase !== "idle" ? `<span class="build-status ${b.phase}"><b>${esc(phaseLabel || b.phase)}</b> ${esc(b.message || "")}${b.runUrl && b.phase !== "dispatching" ? ` <a href="#" data-open-url="${esc(b.runUrl)}">Open the run</a>` : ""}</span>` : "";
     return `<span class="build-wrap"><button class="${opts.primary ? "btn-blue" : "btn-blue-outline"} btn-build" data-action="build-board" ${busy || cool ? "disabled" : ""}
       title="Starts the full daily board build on GitHub (about 30 minutes). Late-night builds can be missing lines the books haven't posted yet.">🛠️ ${esc(label)}</button>${opts.status === false ? "" : status}</span>`;
   }

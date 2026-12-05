@@ -216,9 +216,15 @@
 .dk .rs-tf-k { font-size: 10.5px; font-weight: 800; color: var(--text-dim); text-transform: uppercase; }
 .dk .rs-tf-rate { font-size: 18px; font-weight: 800; }
 .dk .rs-tf small { font-size: 10.5px; color: var(--text-muted); }
-.dk .rs-slider { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 12px; }
-.dk .rs-slider input[type=range] { flex: 1; accent-color: #3b82f6; }
+.dk .rs-slider { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin: 6px 0; font-size: 12px; }
+.dk .rs-slider label { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.dk .rs-slider label b { font-size: 16px; color: #93c5fd; }
 .dk .rs-slider label small { color: var(--text-dim); }
+.dk .rs-line-row { display: flex; align-items: center; gap: 8px; }
+.dk .rs-slider input[type=range] { flex: 1; min-width: 80px; accent-color: #3b82f6; }
+.dk .rs-step { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-card-2); color: #e5e5ea; font-size: 16px; line-height: 1; padding: 0; }
+.dk .rs-line-input { width: 72px; height: 28px; flex: 0 0 72px; border-radius: 6px; border: 1px solid var(--border); background: #0a0a0a; color: #e5e5ea; padding: 0 8px; font-size: 14px; font-variant-numeric: tabular-nums; text-align: right; }
+.dk .bar-fill.push { background: #6b7280; }
 .dk .rs-panel { max-height: 1100px; overflow-y: auto; }
 .dk .rs-group { margin: 8px 0 10px; }
 .dk .rs-group h4 { margin: 0 0 6px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: #93c5fd; }
@@ -311,7 +317,10 @@
 .dk .chart-line-label { display: inline-block; }
 .dk .rs-slider { flex-wrap: wrap; padding: 6px 0; }
 .dk .rs-slider label { flex: 1 1 100%; font-size: 13px; }
+.dk .rs-line-row { width: 100%; }
 .dk .rs-slider input[type=range] { height: 44px; }
+.dk .rs-step { width: 44px; height: 44px; flex: 0 0 44px; font-size: 22px; }
+.dk .rs-line-input { width: 80px; height: 44px; flex: 0 0 80px; font-size: 16px; }
 .dk .h2h-range .window-tab, .dk .window-tab { min-height: 44px; padding: 0 12px; }
 .dk .mini-btn, .dk .quick-chip, .dk .suggest-chip, .dk .link-btn { height: auto; min-height: 44px; font-size: 13px; padding: 0 12px; }
 .dk .rs-in { height: 44px; width: 96px; font-size: 16px; }

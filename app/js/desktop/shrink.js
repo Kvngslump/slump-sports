@@ -1,4 +1,4 @@
-/* Vendored unchanged from slump-desktop app/js/shrink.js @ 68683ac by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
+/* Vendored unchanged from slump-desktop app/js/shrink.js @ 08409e0 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
 /* Bayesian shrinkage for small-sample hit rates (lesson 4).
    Adapted from the MIT-licensed WalrusQuant sports-modeling-course
    (lesson 04_bayesian_updating), https://github.com/WalrusQuant/sports-modeling-course.

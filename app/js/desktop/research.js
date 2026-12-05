@@ -1,4 +1,4 @@
-/* Vendored unchanged from slump-desktop app/js/research.js @ 68683ac by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
+/* Vendored unchanged from slump-desktop app/js/research.js @ 08409e0 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
 /* Research tab (NBA prop page): stat strip, timeframe cards, alt-line slider, full filter catalog,
    splits, W/O players, saved filter sets, defense panel and season averages.
    Every number is computed from the feed (box scores, tracking, team defense, DvP, style).
@@ -235,6 +235,34 @@
   };
 
   const isHit = (v, line, side) => (side === "under" ? v < line : v > line);
+  const isPush = (v, line) => line != null && v != null && Number(v) === Number(line);
+  const LINE_PAD = 8, LINE_MIN = 0, LINE_MAX = 200;
+  const snapDown = (n) => Math.floor(n * 2) / 2;
+  const snapUp = (n) => Math.ceil(n * 2) / 2;
+  R.fmtLine = function (v) {
+    if (v == null || !Number.isFinite(Number(v))) return "";
+    const n = Number(v);
+    if (Number.isInteger(n)) return String(n);
+    return String(n);
+  };
+  R.parseLine = function (raw) {
+    const t = String(raw ?? "").trim().replace(",", ".");
+    if (!t) return null;
+    const n = Number(t);
+    if (!Number.isFinite(n) || n < LINE_MIN || n > LINE_MAX) return null;
+    return n;
+  };
+  R.lineBounds = function (ctx, line, posted) {
+    const main = (posted && num(posted.line) != null) ? Number(posted.line) : (num(line) != null ? Number(line) : 0.5);
+    let lo = Math.max(LINE_MIN, snapDown(main - LINE_PAD));
+    let hi = Math.min(LINE_MAX, snapUp(main + LINE_PAD));
+    if (num(line) != null) {
+      if (line < lo) lo = Math.max(LINE_MIN, snapDown(line));
+      if (line > hi) hi = Math.min(LINE_MAX, snapUp(line));
+    }
+    if (hi <= lo) hi = Math.min(LINE_MAX, lo + 0.5);
+    return { lo, hi, main };
+  };
   R.summary = function (list, code, line, side) {
     const vals = list.map((x) => bagVal(x.bag, code)).filter((v) => v != null);
     const n = vals.length;
@@ -376,9 +404,10 @@
     const bars = list.map((x, i) => {
       const v = vals[i];
       const hit = line != null && isHit(v, line, side);
+      const push = line != null && isPush(v, line);
       const d = x.d ? `${Number(x.d.slice(5, 7))}/${Number(x.d.slice(8, 10))}` : "";
-      return `<div class="bar-col" title="${esc(x.d)} ${x.home ? "vs" : "@"} ${esc(x.opp)} ${esc(x.szn || "")}${x.res ? ` · ${x.res} ${x.mg > 0 ? "+" : ""}${x.mg}` : ""}: ${fmt(v)}${num(x.min) != null ? ` in ${fmt(x.min, 0)} min` : ""}">
-        <div class="bar-fill ${line == null ? "" : hit ? "hit" : "miss"}" data-rs-v="${v}" style="height:${Math.max(2, (v / maxV) * 100)}%"><span class="bar-val">${fmt(v)}</span></div>
+      return `<div class="bar-col" title="${esc(x.d)} ${x.home ? "vs" : "@"} ${esc(x.opp)} ${esc(x.szn || "")}${x.res ? ` · ${x.res} ${x.mg > 0 ? "+" : ""}${x.mg}` : ""}: ${fmt(v)}${num(x.min) != null ? ` in ${fmt(x.min, 0)} min` : ""}${push ? " · push" : ""}">
+        <div class="bar-fill ${line == null ? "" : push ? "push" : hit ? "hit" : "miss"}" data-rs-v="${v}" style="height:${Math.max(2, (v / maxV) * 100)}%"><span class="bar-val">${fmt(v)}</span></div>
         <span class="bar-opp">${x.home ? "" : "@"}${esc(x.opp)}<br/><em>${d}</em>${rs().tf === "H2H" || rs().tf === "L15" ? `<br/><small class="season-tag">${esc(x.szn || "")}</small>` : ""}</span></div>`;
     }).join("");
     const lb = line == null ? 0 : (line / maxV) * 100;
@@ -388,11 +417,18 @@
   function sliderHTML(ctx, line, posted) {
     const vals = ctx.games.map((x) => bagVal(x.bag, ctx.code)).filter((v) => v != null);
     if (!vals.length) return "";
-    const hi = Math.max(1, Math.ceil(Math.max(...vals))) + 0.5;
+    const { lo, hi, main } = R.lineBounds(ctx, line, posted);
     const v = line == null ? 0.5 : line;
-    return `<div class="rs-slider"><label>Alt line <b id="rs-line-val">${esc(v)}</b>${posted ? ` <small>posted ${esc(posted.line)} (${esc(posted.line_source || "Underdog")})</small>` : ` <small>no posted line for ${esc(R.LABEL[ctx.code] || ctx.code)} · price —</small>`}</label>
-      <input type="range" id="rs-line" data-rs-line="1" min="0.5" max="${hi}" step="0.5" value="${v}" />
-      ${num(rs().line[ctx.code]) != null ? `<button class="mini-btn" data-rs-line-reset="1">Reset</button>` : ""}</div>`;
+    const shown = R.fmtLine(v);
+    const over = num(rs().line[ctx.code]) != null;
+    return `<div class="rs-slider"><label>Alt line <b id="rs-line-val">${esc(shown)}</b>${posted ? ` <small>posted ${esc(posted.line)} (${esc(posted.line_source || "Underdog")})</small>` : ` <small>no posted line for ${esc(R.LABEL[ctx.code] || ctx.code)} · price —</small>`}</label>
+      <div class="rs-line-row">
+        <button type="button" class="rs-step" data-rs-line-step="-0.5" aria-label="Lower line by 0.5">−</button>
+        <input type="range" id="rs-line" data-rs-line="1" min="${lo}" max="${hi}" step="0.5" value="${v}" aria-valuemin="${lo}" aria-valuemax="${hi}" aria-valuenow="${v}" aria-label="Alt line slider" />
+        <button type="button" class="rs-step" data-rs-line-step="0.5" aria-label="Raise line by 0.5">+</button>
+        <input type="text" inputmode="decimal" id="rs-line-input" class="rs-line-input" data-rs-line-input="1" value="${esc(shown)}" aria-label="Alt line" />
+        <button type="button" class="mini-btn" data-rs-line-reset="1" ${over ? "" : "disabled " }title="Reset to the posted line (${esc(R.fmtLine(main))})">Reset</button>
+      </div></div>`;
   }
 
   function filterRow(f, stt, active) {
@@ -530,7 +566,7 @@
     const list = R.apply(ctx.games, ctx);
     const tfs = R.timeframes(list, ctx, st.h2hRange);
     const shown = tfs[st.tf] || tfs.L10;
-    R._last = { ctx, tfs, side, shown };
+    R._last = { ctx, tfs, side, shown, posted };
     const seasons = tfs._h2hSeasons;
     const range = st.tf === "H2H" ? (seasons.length >= 2 ? `<div class="h2h-range">${[["this", "This season"], ["l2", "Last 2"], ["l3", "Last 3"], ["all", "All available"]].map(([k, l]) =>
       `<button class="window-tab ${st.h2hRange === k ? "active" : ""}" data-rs-h2h="${k}">${l}</button>`).join("")}</div>` : `<div class="dim small">H2H: ${seasons.length ? `${esc(seasons[0])} only` : "no games"}; older seasons: ${NA}.</div>`) : "";
@@ -538,7 +574,7 @@
     return `<div class="rs-wrap">
       ${stripHTML(p, ctx)}
       <div class="player-grid"><div class="panel-card">
-        <div class="panel-head"><div class="panel-title"><span>${esc(R.LABEL[st.code] || st.code)} ${esc(S.sideLabel ? S.sideLabel(side) : side)} ${line == null ? "—" : esc(line)}</span>
+        <div class="panel-head"><div class="panel-title"><span>${esc(R.LABEL[st.code] || st.code)} ${esc(S.sideLabel ? S.sideLabel(side) : side)} <b id="rs-head-line">${line == null ? "—" : esc(R.fmtLine(line))}</b></span>
           <span class="micro-tag ${tone(s.rate)}" id="rs-head-rate">${s.n ? `${s.h}/${s.n} (${pc(s.rate)})` : "0 games"}</span></div>
           <div class="dim small">${list.length} of ${ctx.games.length} games after filters · seasons ${esc([...new Set(ctx.games.map((x) => x.szn))].sort()[0] || "")}–${esc(ctx.season)}</div></div>
         ${tfCards(tfs, ctx, line, side)}${range}
@@ -551,18 +587,36 @@
   };
 
   // live alt-line: recolor bars and recompute cards without a full re-render
+  R.syncLineControls = function (v) {
+    if (typeof document === "undefined") return;
+    const shown = R.fmtLine(v);
+    const s = document.getElementById("rs-line");
+    const inp = document.getElementById("rs-line-input");
+    const lab = document.getElementById("rs-line-val");
+    const head = document.getElementById("rs-head-line");
+    if (s) { s.value = v; s.setAttribute("aria-valuenow", String(v)); }
+    if (inp && document.activeElement !== inp) inp.value = shown;
+    if (lab) lab.textContent = shown;
+    if (head) head.textContent = shown || "—";
+    const rst = document.querySelector("[data-rs-line-reset]");
+    if (rst) rst.disabled = false;
+  };
   R.liveLine = function (v) {
     const L = R._last;
     if (!L || typeof document === "undefined") return;
     rs().line[L.ctx.code] = v;
-    const lab = document.getElementById("rs-line-val"); if (lab) lab.textContent = v;
+    R.syncLineControls(v);
     document.querySelectorAll("[data-rs-v]").forEach((el) => {
-      const hit = isHit(Number(el.dataset.rsV), v, L.side);
-      el.classList.toggle("hit", hit); el.classList.toggle("miss", !hit);
+      const val = Number(el.dataset.rsV);
+      const push = isPush(val, v);
+      const hit = isHit(val, v, L.side);
+      el.classList.toggle("push", push);
+      el.classList.toggle("hit", !push && hit);
+      el.classList.toggle("miss", !push && !hit);
     });
     const box = document.querySelector(".rs-chart");
     const mk = document.getElementById("rs-line-marker");
-    if (box && mk) { mk.style.bottom = `${((v / Number(box.dataset.rsMax)) * 100).toFixed(1)}%`; const t = mk.querySelector(".chart-line-label"); if (t) t.textContent = v; }
+    if (box && mk) { mk.style.bottom = `${((v / Number(box.dataset.rsMax)) * 100).toFixed(1)}%`; const t = mk.querySelector(".chart-line-label"); if (t) t.textContent = R.fmtLine(v); }
     for (const k of ["L5", "L10", "L15", "Season", "H2H"]) {
       const s = R.summary(L.tfs[k], L.ctx.code, v, L.side);
       const a = document.querySelector(`[data-rs-rate="${k}"]`), b = document.querySelector(`[data-rs-frac="${k}"]`);
@@ -572,9 +626,35 @@
     const s = R.summary(L.shown, L.ctx.code, v, L.side);
     const hr = document.getElementById("rs-head-rate"); if (hr) { hr.textContent = s.n ? `${s.h}/${s.n} (${pc(s.rate)})` : "0 games"; hr.className = `micro-tag ${tone(s.rate)}`; }
   };
+  R.commitLine = function (v) {
+    if (!Number.isFinite(v)) return false;
+    v = Number(v);
+    const L = R._last;
+    const st = rs();
+    const code = (L && L.ctx && L.ctx.code) || st.code;
+    st.line[code] = v;
+    const slider = typeof document !== "undefined" && document.getElementById("rs-line");
+    const box = typeof document !== "undefined" && document.querySelector(".rs-chart");
+    const out = slider && (v < Number(slider.min) - 1e-9 || v > Number(slider.max) + 1e-9);
+    const offChart = box && v > Number(box.dataset.rsMax);
+    if ((out || offChart) && typeof S.render === "function") { S.render(); return true; }
+    R.liveLine(v);
+    return true;
+  };
+  R.applyTypedLine = function (raw) {
+    const v = R.parseLine(raw);
+    if (v == null) {
+      const L = R._last;
+      const cur = L ? R.lineFor(L.ctx, L.posted) : rs().line[rs().code];
+      const inp = typeof document !== "undefined" && document.getElementById("rs-line-input");
+      if (inp) inp.value = cur == null ? "" : R.fmtLine(cur);
+      return false;
+    }
+    return R.commitLine(v);
+  };
 
   // ---------------------------------------------------------------- events
-  S.uiHandlers.push(function (type, t) {
+  S.uiHandlers.push(function (type, t, e) {
     const d = (t && t.dataset) || {};
     const st = rs();
     const rerender = () => { S.render(); return true; };
@@ -607,16 +687,33 @@
       if (d.rsSetdel) { R.deleteSet(d.rsSetdel); return rerender(); }
       if (d.rsClear) { st.rf = {}; st.split = {}; st.wo = []; return rerender(); }
       if (d.rsLineReset) { delete st.line[st.code]; return rerender(); }
+      if (d.rsLineStep) {
+        const L = R._last;
+        const cur = num(st.line[st.code]) != null ? Number(st.line[st.code]) : (L ? R.lineFor(L.ctx, L.posted) : 0.5);
+        const next = Math.min(LINE_MAX, Math.max(LINE_MIN, Number((Number(cur) + Number(d.rsLineStep)).toFixed(8))));
+        R.commitLine(next);
+        return true;
+      }
+      return false;
+    }
+    if (type === "keydown") {
+      if (d.rsLineInput && e && e.key === "Enter") { if (e.preventDefault) e.preventDefault(); R.applyTypedLine(t.value); return true; }
+      return false;
+    }
+    if (type === "blur") {
+      if (d.rsLineInput) { R.applyTypedLine(t.value); return true; }
       return false;
     }
     if (type === "input") {
       if (d.rsLine) { R.liveLine(Number(t.value)); return true; }
+      if (d.rsLineInput) return true;
       if (d.rsQ) { st.q = t.value; return rerender(); }
       if (d.rsWoq) { st.woq = t.value; return rerender(); }
       if (d.rsSetname) { st.setName = t.value; return true; }
       return false;
     }
     if (type === "change") {
+      if (d.rsLineInput) { R.applyTypedLine(t.value); return true; }
       if (d.rsLine) { st.line[st.code] = Number(t.value); return rerender(); }
       if (d.rsLo || d.rsHi) {
         const id = d.rsLo || d.rsHi; const f = F.find((x) => x.id === id);
