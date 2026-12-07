@@ -1,6 +1,6 @@
 /* Offline shell only. Never cache the private board feed or a token. */
 "use strict";
-const SHELL = "slump-app-shell-v12";
+const SHELL = "slump-app-shell-v13";
 const ASSETS = [
   "./",
   "./index.html",
@@ -21,6 +21,7 @@ const ASSETS = [
   "./js/desktop/shrink.js",
   "./js/desktop/research.js",
   "./js/desktop/boardtable.js",
+  "./js/desktop/alts.js",
   "./js/bridge.js",
   "./js/shared/throwback.js",
   "./js/throwback-host.js",

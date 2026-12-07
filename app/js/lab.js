@@ -36,6 +36,18 @@
     try { localStorage.setItem("slump.lab", JSON.stringify({ propId: lab.propId, side: lab.side, tab: lab.tab, sz: lab.sz, win: lab.win })); } catch { /* optional */ }
   }
 
+  // Same desktop line picker (S.altSel) as the player page — drives hit rates and the graph marker.
+  function bookView(p, side) {
+    const feed = window.SlumpApp && window.SlumpApp.state && window.SlumpApp.state.feed;
+    if (feed && window.Bridge) window.Bridge.sync(feed);
+    if (p && window.S && S.lineView && S.idx && S.idx.props[p.id]) return S.lineView(p, side || lab.side);
+    return { line: p && p.line, s: p && p.sides && p.sides[side || lab.side], posted: true };
+  }
+  function bookLine(p, side) {
+    const v = bookView(p, side);
+    return v && v.line != null ? v.line : (p && p.line);
+  }
+
   const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
   function statTitle(p) {
     const s = String(p.stat_name || L.statShort(p.stat));
@@ -89,6 +101,7 @@
     </svg>`;
   }
   function tabGraph(feed, p) {
+    const line = bookLine(p);
     const pl = feed.players && feed.players[L.playerKeyOf(p)];
     const vals = L.statValues(pl, p.stat) || [];
     const log = (pl && pl.log) || [];
@@ -97,14 +110,14 @@
     // Log is newest first; draw oldest → newest left to right.
     const shown = games.slice(0, lab.win).reverse();
     const rows = [5, 10, 20].map((n) => {
-      const s = summ(games.slice(0, n).map((g) => g.v), p.line, lab.side);
+      const s = summ(games.slice(0, n).map((g) => g.v), line, lab.side);
       return `<div class="lab-stat"><span>L${n}</span><b class="${s.rate == null ? "" : s.rate >= 0.55 ? "good" : s.rate <= 0.45 ? "bad" : ""}">${s.hn ? `${s.hits}/${s.hn}` : "—"}</b><small>avg ${L.esc(L.fmt(s.avg))}</small></div>`;
     }).join("");
-    const season = summ(vals, p.line, lab.side);
+    const season = summ(vals, line, lab.side);
     return `<div class="chips" style="padding:0 0 8px">${[5, 10, 20].map((n) => `<button type="button" class="chip ${lab.win === n ? "on" : ""}" data-lab-win="${n}">L${n}</button>`).join("")}</div>
-      ${graphSvg(shown, p.line, lab.side)}
+      ${graphSvg(shown, line, lab.side)}
       <div class="lab-stats">${rows}<div class="lab-stat"><span>Log</span><b>${season.hn ? `${season.hits}/${season.hn}` : "—"}</b><small>avg ${L.esc(L.fmt(season.avg))}</small></div></div>
-      <p class="note" style="margin:8px 0 0">Real past games from the feed's log (${log.length} games). Green = ${L.esc(L.sideLabel(lab.side))} hit at ${L.esc(L.fmt(p.line))}, red = missed, gray = push. Past hits don't prove future ones.</p>`;
+      <p class="note" style="margin:8px 0 0">Real past games from the feed's log (${log.length} games). Green = ${L.esc(L.sideLabel(lab.side))} hit at ${L.esc(L.fmt(line))}, red = missed, gray = push. Past hits don't prove future ones.</p>`;
   }
 
   // ---------- shots ----------
@@ -237,9 +250,10 @@
     if (!opts.length) return `<div class="empty">Teammate splits for ${L.esc(p.player)}: ${UNAVAILABLE} (no box-score teammate rows).</div>`;
     const outs = new Set((((feed.injuries || {}).NBA) || []).filter((r) => String(r.status || "").toLowerCase() === "out").map((r) => r.player));
     const vals = L.statValues(pl, p.stat) || [];
+    const line = bookLine(p);
     const idx = splitIdx(pl, lab.with, lab.without).filter((i) => i < vals.length);
-    const f = summ(idx.map((i) => vals[i]), p.line, lab.side);
-    const base = summ(vals, p.line, lab.side);
+    const f = summ(idx.map((i) => vals[i]), line, lab.side);
+    const base = summ(vals, line, lab.side);
     const avgMin = mean(idx.map((i) => pl.log[i].min).filter((m) => L.num(m) != null));
     const chip = (o) => {
       const st = lab.without.includes(o.name) ? "without" : lab.with.includes(o.name) ? "with" : "";
@@ -250,7 +264,7 @@
       <div class="chips" style="padding:0 0 10px;flex-wrap:wrap">${opts.slice(0, 12).map(chip).join("")}</div>
       <div class="summary" style="margin:0 0 8px">
         <div class="row"><span>${chosen ? "Filtered games" : "All logged games"}</span><b>${f.n}</b></div>
-        <div class="row"><span>${L.esc(L.sideLabel(lab.side))} ${L.esc(L.fmt(p.line))} hits</span><b class="${f.rate == null ? "" : f.rate >= 0.55 ? "good" : f.rate <= 0.45 ? "bad" : ""}">${f.hn ? `${f.hits}/${f.hn} (${L.pct(f.rate, 0)})` : "—"}</b></div>
+        <div class="row"><span>${L.esc(L.sideLabel(lab.side))} ${L.esc(L.fmt(line))} hits</span><b class="${f.rate == null ? "" : f.rate >= 0.55 ? "good" : f.rate <= 0.45 ? "bad" : ""}">${f.hn ? `${f.hits}/${f.hn} (${L.pct(f.rate, 0)})` : "—"}</b></div>
         <div class="row"><span>Average</span><b>${L.esc(L.fmt(f.avg))}${f.diff != null ? ` (${f.diff >= 0 ? "+" : ""}${L.fmt(f.diff)})` : ""}</b></div>
         <div class="row"><span>Avg minutes</span><b>${L.esc(L.fmt(avgMin))}</b></div>
         <div class="row"><span>Full log for comparison</span><b>${base.hn ? `${base.hits}/${base.hn}` : "—"} · avg ${L.esc(L.fmt(base.avg))}</b></div>
@@ -292,9 +306,13 @@
     const props = labProps(feed);
     const players = [...new Map(props.map((x) => [x.pk, x])).values()].sort((a, b) => a.player.localeCompare(b.player));
     const mine = props.filter((x) => x.pk === p.pk).sort((a, b) => L.bestScore(b) - L.bestScore(a));
-    const s = p.sides && p.sides[lab.side];
+    const view = bookView(p, lab.side);
+    const s = view.s || (p.sides && p.sides[lab.side]);
     const gp = s ? L.guard(s.prob) : null;
-    const inSlip = app.state.slip.some((l) => l.propId === p.id && l.side === lab.side);
+    const inSlip = app.state.slip.some((l) => l.propId === p.id && l.side === lab.side && Math.abs((L.num(l.line) ?? p.line) - view.line) < 1e-9);
+    const picker = window.S && S.altPicker ? S.altPicker(p, lab.side) : "";
+    const meanN = L.num(p.mean);
+    const edge = meanN == null ? "" : `<p class="prop-edge"><b>Model ${L.esc(L.fmt(meanN))}${L.num(p.sd) != null ? ` ±${L.esc(L.fmt(p.sd))}` : ""}</b> (unproven) · ${L.esc(L.fmt(Math.abs(meanN - view.line)))} ${meanN >= view.line ? "over" : "under"} the line</p>`;
     let body = "";
     if (lab.tab === "research") body = window.Bridge ? window.Bridge.research(feed, p, lab.side) : `<div class="empty">${UNAVAILABLE}</div>`;
     else if (lab.tab === "shots") body = tabShots(feed, p);
@@ -307,15 +325,21 @@
         <label class="field" style="margin:0"><span class="sr">Player</span>
           <select id="lab-player" class="search">${players.map((x) => `<option value="${L.esc(x.pk)}" ${x.pk === p.pk ? "selected" : ""}>${L.esc(x.player)}</option>`).join("")}</select></label>
         <label class="field" style="margin:0"><span class="sr">Prop</span>
-          <select id="lab-prop" class="search">${mine.map((x) => `<option value="${L.esc(x.id)}" ${x.id === p.id ? "selected" : ""}>${L.esc(L.statShort(x.stat))} ${L.esc(L.fmt(x.line))}</option>`).join("")}</select></label>
+          <select id="lab-prop" class="search">${mine.map((x) => `<option value="${L.esc(x.id)}" ${x.id === p.id ? "selected" : ""}>${L.esc(L.statShort(x.stat))} ${L.esc(L.fmt(bookLine(x)))}</option>`).join("")}</select></label>
       </div>
       <div class="prop" style="margin-top:10px">
         <div class="prop-top"><div><div class="prop-stat">${L.esc(p.player)} · ${L.esc(statTitle(p))}</div>
           <div class="card-meta">${L.esc(p.game || "")}${p.start ? " · " + L.esc(L.etTime(p.start)) : ""}</div></div>
-          <div class="prop-line">${L.esc(L.fmt(p.line))}</div></div>
-        <div class="sides">${["over", "under"].map((k) => `<button type="button" class="side-btn ${lab.side === k ? "on" : ""}" data-lab-side="${k}">
-          <span class="lbl">${L.sideLabel(k)}</span><span class="hit">${L.esc(L.pct(p.sides && p.sides[k] ? L.guard(p.sides[k].prob) : null, 0))}</span>
-          <span class="sc">${p.sides && p.sides[k] ? `score ${L.esc(p.sides[k].score ?? "—")} · guarded` : UNAVAILABLE}</span></button>`).join("")}</div>
+          <div class="prop-line">${L.esc(L.fmt(view.line))}</div></div>
+        ${picker}
+        ${edge}
+        <div class="sides">${["over", "under"].map((k) => {
+          const vk = bookView(p, k);
+          const sk = vk.s || (p.sides && p.sides[k]);
+          return `<button type="button" class="side-btn ${lab.side === k ? "on" : ""}" data-lab-side="${k}">
+          <span class="lbl">${L.sideLabel(k)} ${L.esc(L.fmt(vk.line))}</span><span class="hit">${L.esc(L.pct(sk ? L.guard(sk.prob) : null, 0))}</span>
+          <span class="sc">${sk ? `score ${L.esc(sk.score ?? "—")} · guarded` : UNAVAILABLE}</span></button>`;
+        }).join("")}</div>
         <div class="actions" style="padding:10px 0 0">
           <button type="button" class="${inSlip ? "ghost" : "primary"}" ${s ? "" : "disabled"} data-toggle-leg="${L.esc(p.id)}|${lab.side}">${inSlip ? "On slip · tap to remove" : `Add ${L.sideLabel(lab.side)} to slip`}</button>
         </div>

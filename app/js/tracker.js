@@ -21,8 +21,8 @@
     let id = base, i = 2; while (taken.has(id)) id = `${base}-${i++}`;
     return id;
   }
-  function legFromProp(p, side) {
-    const s = p.sides && p.sides[side];
+  function legFromProp(p, side, s) {
+    s = s || (p.sides && p.sides[side]);
     return { sport: p.sport, pk: p.pk, player: p.player, team: p.team, opp: p.opp, stat: p.stat, line: p.line, side,
       date: L.etDateKey(p.start), est: s && L.num(s.prob) != null ? L.guard(s.prob) : null, score: s ? s.score ?? null : null,
       reason: (s && s.why) || "", notes: "", actual: null, result: "pending", close: null, game: p.game || null };
@@ -299,8 +299,12 @@
           line: v.line, side: l.side, date: L.etDateKey(g.start), est: null, score: null, reason: "", notes: `Game line · ${g.game}`, actual: null, result: "pending", close: null, game: g.game });
         continue;
       }
-      const p = (feed.props || []).find((x) => x.id === l.propId);
-      if (p) legs.push(legFromProp(p, l.side));
+      const raw = (feed.props || []).find((x) => x.id === l.propId);
+      if (!raw) continue;
+      if (feed && window.Bridge) window.Bridge.sync(feed);
+      const lv = window.S && S.legView ? S.legView(l) : null;
+      const p = lv && lv.p ? lv.p : raw;
+      legs.push(legFromProp(p, l.side, lv && lv.s));
     }
     if (!legs.length) return null;
     const slip = newSlip({ app: app.state.book, type: opts.type, stake: opts.stake, mult: opts.mult, legs, source: "phone slip" });

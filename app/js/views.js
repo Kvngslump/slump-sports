@@ -46,15 +46,18 @@
         ${chip("data-tp-ev", "1", v.tpEv, "+EV with a real price")}</div>
       <p class="sub">${rows.length} picks</p>
       ${rows.length ? `<div class="list">${rows.slice(0, 60).map(({ p, side, s }) => {
-        const price = realPrice(s);
+        const v = app.viewOf ? app.viewOf(p, side) : { line: p.line, s };
+        const sv = v.s || s;
+        const price = realPrice(sv);
+        const on = app.state.slip.some((l) => l.propId === p.id && l.side === side && Math.abs((L.num(l.line) ?? p.line) - v.line) < 1e-9);
         return `<div class="row-card">
           <button type="button" class="row-main" data-open-player="${L.esc(L.playerKeyOf(p))}">
-            <span class="rc-score">${L.esc(s.score)}</span>
+            <span class="rc-score">${L.esc(sv.score)}</span>
             <span class="rc-txt"><b>${L.esc(p.player)}</b>
-              <span>${L.esc(L.sideLabel(side))} ${L.esc(L.fmt(p.line))} ${L.esc(L.statShort(p.stat))} · ${L.esc(p.sport)} · ${L.esc(p.game || "")}</span>
-              <span>hit <b class="${cls(s.prob)}">${L.esc(L.pct(L.guard(s.prob), 0))}</b> guarded${s.grade ? " · " + L.esc(s.grade) : ""}${price ? ` · ${L.esc(price)}` : ""}${price && L.num(s.ev) != null ? ` · EV <b class="${s.ev >= 0 ? "good" : "bad"}">${s.ev >= 0 ? "+" : ""}${(s.ev * 100).toFixed(0)}%</b>` : ""}</span></span>
+              <span>${L.esc(L.sideLabel(side))} ${L.esc(L.fmt(v.line))} ${L.esc(L.statShort(p.stat))} · ${L.esc(p.sport)} · ${L.esc(p.game || "")}</span>
+              <span>hit <b class="${cls(sv.prob)}">${L.esc(L.pct(L.guard(sv.prob), 0))}</b> guarded${sv.grade ? " · " + L.esc(sv.grade) : ""}${price ? ` · ${L.esc(price)}` : ""}${price && L.num(sv.ev) != null ? ` · EV <b class="${sv.ev >= 0 ? "good" : "bad"}">${sv.ev >= 0 ? "+" : ""}${(sv.ev * 100).toFixed(0)}%</b>` : ""}</span></span>
           </button>
-          <button type="button" class="row-add ${inSlip(p.id, side) ? "on" : ""}" data-toggle-leg="${L.esc(p.id)}|${side}" aria-label="${inSlip(p.id, side) ? "Remove from slip" : "Add to slip"}">${inSlip(p.id, side) ? "✓" : "+"}</button>
+          <button type="button" class="row-add ${on ? "on" : ""}" data-toggle-leg="${L.esc(p.id)}|${side}" aria-label="${on ? "Remove from slip" : "Add to slip"}">${on ? "✓" : "+"}</button>
         </div>`;
       }).join("")}</div>` : `<div class="empty"><b>No picks at this score</b>Try a lower minimum score${v.tpEv ? " or turn off +EV" : ""}.</div>`}`;
   }

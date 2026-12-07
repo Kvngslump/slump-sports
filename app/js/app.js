@@ -46,6 +46,30 @@ function toast(msg) {
   toast._t = setTimeout(() => el.classList.remove("show"), 2800);
 }
 
+
+// Desktop alts.js line view (S.lineView / S.altPicker) on the phone's feed index.
+function syncAlts() {
+  if (state.feed && window.Bridge) window.Bridge.sync(state.feed);
+  return !!(window.S && typeof S.lineView === "function" && S.idx && S.idx.props);
+}
+function viewOf(p, side) {
+  if (!p) return { line: null, s: null, posted: true };
+  syncAlts();
+  if (side && window.S && S.lineView && S.idx && S.idx.props[p.id]) return S.lineView(p, side);
+  return { line: p.line, s: side && p.sides && p.sides[side], posted: true };
+}
+function edgeNote(p, line, s) {
+  const mean = Lib.num(p.mean);
+  const bits = [];
+  if (mean != null) {
+    const d = mean - line;
+    bits.push(`Model ${Lib.fmt(mean)}${Lib.num(p.sd) != null ? ` ±${Lib.fmt(p.sd)}` : ""} (unproven)`);
+    bits.push(`${Lib.fmt(Math.abs(d))} ${d >= 0 ? "over" : "under"} the line`);
+  }
+  if (s && Lib.num(s.ev) != null) bits.push(`EV ${s.ev >= 0 ? "+" : ""}${(s.ev * 100).toFixed(0)}%`);
+  return bits.length ? `<p class="prop-edge">${bits.map((b) => Lib.esc(b)).join(" · ")}</p>` : "";
+}
+
 function routeFromHash() {
   const h = (location.hash || "#/board").replace(/^#/, "");
   const parts = h.split("/").filter(Boolean);
@@ -138,6 +162,9 @@ function cardHtml(p, feed) {
   const arrow = mv == null ? "" : mv > 0 ? "↑" : mv < 0 ? "↓" : "→";
   const arrowCls = mv == null ? "" : mv > 0 ? "up" : mv < 0 ? "down" : "";
   const inj = injuryLabel(p, feed);
+  const view = viewOf(p, side);
+  const sView = view.s || s;
+  const gpView = sView ? Lib.guard(sView.prob) : gp;
   const l10 = Lib.hitLine(p.info);
   const pl = feed && feed.players && feed.players[Lib.playerKeyOf(p)];
   const pos = pl && pl.pos ? pl.pos : "";
@@ -146,17 +173,17 @@ function cardHtml(p, feed) {
     <div class="card-top">
       ${inj ? `<span class="inj">${Lib.esc(inj)}</span>` : ""}
       <span class="ini" style="background:${Lib.esc(color)}">${Lib.esc(Lib.initials(p.player))}</span>
-      <span class="score-pill">${s && s.score != null ? Lib.esc(s.score) : "—"}</span>
+      <span class="score-pill">${sView && sView.score != null ? Lib.esc(sView.score) : "—"}</span>
     </div>
     <div class="card-body">
       <div class="card-name">${Lib.esc(p.player)} ${pos ? `<small>${Lib.esc(pos)}</small>` : ""}</div>
       <div class="card-meta">${Lib.esc(vs)}${when ? " · " + Lib.esc(when) : ""}</div>
       <div class="card-line">
         <span class="arrow ${arrowCls}">${arrow}</span>
-        <span class="card-num">${Lib.esc(Lib.fmt(p.line))}</span>
+        <span class="card-num">${Lib.esc(Lib.fmt(view.line))}</span>
         <span class="card-stat">${Lib.esc(Lib.statShort(p.stat))}</span>
       </div>
-      <div class="card-hit">${Lib.esc(Lib.sideLabel(side))} · hit <b class="${hitClass(gp)}">${Lib.esc(Lib.pct(gp, 0))}</b> guarded${l10 ? " · " + Lib.esc(l10) : ""}</div>
+      <div class="card-hit">${Lib.esc(Lib.sideLabel(side))} · hit <b class="${hitClass(gpView)}">${Lib.esc(Lib.pct(gpView, 0))}</b> guarded${l10 ? " · " + Lib.esc(l10) : ""}</div>
     </div>
     <div class="card-foot">
       <span class="${side === "over" ? "on" : ""}">↑ More</span>
@@ -222,26 +249,37 @@ function renderPlayer() {
   const when = p0 && p0.start ? Lib.etTime(p0.start) : "";
   const inj = p0 ? injuryLabel(p0, f) : "";
   const propsHtml = props.sort((a, b) => Lib.bestScore(b) - Lib.bestScore(a)).map((p) => {
-    const inSlip = (side) => state.slip.some((l) => l.propId === p.id && l.side === side);
+    const best = Lib.bestSide(p) || "over";
+    const view = viewOf(p, best);
+    const inSlip = (side) => {
+      const v = viewOf(p, side);
+      return state.slip.some((l) => l.propId === p.id && l.side === side && Math.abs((Lib.num(l.line) ?? p.line) - v.line) < 1e-9);
+    };
     const sideBtn = (side) => {
-      const s = p.sides && p.sides[side];
-      if (!s) return `<div class="side-btn" aria-disabled="true"><span class="lbl">${Lib.esc(Lib.sideLabel(side))}</span><span class="hit">—</span><span class="sc">data unavailable</span></div>`;
+      const v = viewOf(p, side);
+      const s = v.s;
+      if (!s && !(p.sides && p.sides[side])) return `<div class="side-btn" aria-disabled="true"><span class="lbl">${Lib.esc(Lib.sideLabel(side))}</span><span class="hit">—</span><span class="sc">data unavailable</span></div>`;
+      if (!s) return `<div class="side-btn" aria-disabled="true"><span class="lbl">${Lib.esc(Lib.sideLabel(side))}</span><span class="hit">—</span><span class="sc">no model curve</span></div>`;
       const gp = Lib.guard(s.prob);
       const on = inSlip(side);
       return `<button type="button" class="side-btn ${on ? "on" : ""}" data-toggle-leg="${Lib.esc(p.id)}|${side}">
-        <span class="lbl">${Lib.esc(Lib.sideLabel(side))}${on ? " · on slip" : ""}</span>
+        <span class="lbl">${Lib.esc(Lib.sideLabel(side))} ${Lib.esc(Lib.fmt(v.line))}${on ? " · on slip" : ""}</span>
         <span class="hit ${hitClass(gp)}">${Lib.esc(Lib.pct(gp, 0))}</span>
         <span class="sc">score ${s.score != null ? Lib.esc(s.score) : "—"} · ${s.grade ? Lib.esc(s.grade) : "—"}</span>
       </button>`;
     };
-    const why = (Lib.bestSide(p) && p.sides[Lib.bestSide(p)].why) || "";
+    const why = (p.sides[best] && p.sides[best].why) || "";
+    const src = view.custom ? "custom" : (view.opt && view.opt.book) || p.line_source || "";
+    const picker = window.S && S.altPicker ? S.altPicker(p, best) : "";
     return `<article class="prop">
-      <div class="prop-top"><div class="prop-stat">${Lib.esc(p.stat_name || Lib.statShort(p.stat))}</div><div class="prop-line">${Lib.esc(Lib.fmt(p.line))}</div></div>
-      ${p.line_source ? `<div class="card-meta">Line from ${Lib.esc(p.line_source)}</div>` : ""}
+      <div class="prop-top"><div class="prop-stat">${Lib.esc(p.stat_name || Lib.statShort(p.stat))}</div><div class="prop-line">${Lib.esc(Lib.fmt(view.line))}</div></div>
+      ${src ? `<div class="card-meta">Line from ${Lib.esc(src)}${view.posted ? "" : " · not the posted line"}</div>` : ""}
+      ${picker}
+      ${edgeNote(p, view.line, view.s)}
       <div class="sides">${sideBtn("over")}${sideBtn("under")}</div>
       ${why ? `<p class="prop-why">${Lib.esc(why)}</p>` : ""}
       ${p.sport === "NBA" && !["SPREAD", "GAME_TOTAL", "TEAM_TOTAL"].includes(p.stat) ? `<button type="button" class="ghost lab-link" data-open-lab="${Lib.esc(p.id)}">🔬 Open in Prop Lab · graph & shot chart</button>` : ""}
-      ${window.Ask ? `<button type="button" class="ghost lab-link" data-ask-prop="${Lib.esc(p.id)}|${Lib.bestSide(p) || "over"}">💬 Ask about this prop</button>` : ""}
+      ${window.Ask ? `<button type="button" class="ghost lab-link" data-ask-prop="${Lib.esc(p.id)}|${best}">💬 Ask about this prop</button>` : ""}
     </article>`;
   }).join("");
   const mainStat = (props[0] && props[0].stat) || "PTS";
@@ -264,10 +302,12 @@ function slipLegs() {
       if (v) out.push({ ...l, g, v, prob: null, text: v.label, key: `${l.gl}|${l.market}|${l.side}` });
       continue;
     }
-    const p = (f && f.props || []).find((x) => x.id === l.propId);
-    if (!p || !p.sides || !p.sides[l.side]) continue;
-    const s = p.sides[l.side];
-    out.push({ ...l, p, s, prob: s.prob, text: Lib.pickText(p, l.side), key: `${p.id}|${l.side}` });
+    const raw = (f && f.props || []).find((x) => x.id === l.propId);
+    if (!raw || !raw.sides || !raw.sides[l.side]) continue;
+    syncAlts();
+    const lv = window.S && S.legView ? S.legView(l) : { p: raw, s: raw.sides[l.side] };
+    if (!lv || !lv.s) continue;
+    out.push({ ...l, p: lv.p, s: lv.s, prob: lv.s.prob, text: Lib.pickText(lv.p, l.side), key: `${raw.id}|${l.side}|${lv.p.line}` });
   }
   return out;
 }
@@ -465,6 +505,7 @@ function nav() {
 
 function render() {
   routeFromHash();
+  syncAlts();
   const root = document.getElementById("app");
   let body = "";
   if (state.screen === "player") body = renderPlayer();
@@ -493,13 +534,27 @@ function render() {
   }
 }
 
-function toggleLeg(propId, side) {
-  const i = state.slip.findIndex((l) => l.propId === propId && l.side === side);
-  if (i >= 0) state.slip.splice(i, 1);
-  else {
-    state.slip = state.slip.filter((l) => l.propId !== propId);
-    state.slip.push({ propId, side });
+function toggleLeg(propId, side, line, key) {
+  const p = (state.feed && state.feed.props || []).find((x) => x.id === propId);
+  if (!p || !p.sides[side]) return;
+  syncAlts();
+  const leg = { propId, side };
+  if (window.S && S.lineView) {
+    const clicked = Lib.num(line);
+    const v = clicked != null ? S.lineView(p, side, { line: clicked, key: key || null }) : S.lineView(p, side);
+    if (!v.s) { toast("This line can't be graded (no model curve)."); return; }
+    if (Math.abs(v.line - p.line) > 1e-9 || (v.opt && v.opt.key && v.opt.key !== `ud:${p.id}`)) {
+      leg.line = v.line;
+      leg.key = v.opt ? v.opt.key : null;
+      if (v.userPrice) leg.userPrice = v.userPrice;
+      if (v.s.price != null) leg.price = v.s.price;
+    }
   }
+  const same = (l) => Math.abs((Lib.num(l.line) ?? p.line) - (Lib.num(leg.line) ?? p.line)) < 1e-9 && (l.key || null) === (leg.key || null);
+  const i = state.slip.findIndex((l) => l.propId === propId);
+  if (i >= 0 && state.slip[i].side === side && same(state.slip[i])) state.slip.splice(i, 1);
+  else if (i >= 0) state.slip[i] = leg;
+  else state.slip.push(leg);
   persist();
   render();
 }
@@ -537,9 +592,11 @@ function onClick(e) {
   if (t.dataset.setMarket) { state.market = t.dataset.setMarket; persist(); render(); return; }
   if (t.dataset.setBook) { state.book = t.dataset.setBook; persist(); render(); return; }
   if (t.dataset.toggleLeg) {
-    const spec = t.dataset.toggleLeg;
-    const i = spec.lastIndexOf("|");
-    toggleLeg(spec.slice(0, i), spec.slice(i + 1));
+    const parts = String(t.dataset.toggleLeg).split("|");
+    const maybeLine = parts.length >= 3 ? Lib.num(Number(parts[parts.length - 1])) : null;
+    const side = maybeLine != null ? parts[parts.length - 2] : parts[parts.length - 1];
+    const propId = parts.slice(0, maybeLine != null ? parts.length - 2 : parts.length - 1).join("|");
+    toggleLeg(propId, side, maybeLine);
     return;
   }
   if (t.dataset.boardView) { Bridge.setView(t.dataset.boardView === "table"); render(); return; }
@@ -617,7 +674,7 @@ async function boot() {
   }
 }
 
-const App = { state, render, go, userPayouts, slipLegs, toggleLeg: (id, side) => toggleLeg(id, side) };
+const App = { state, render, go, userPayouts, slipLegs, toggleLeg, viewOf };
 
 window.SlumpApp = {
   state, render, go, applyFeed, toggleLeg, boot, loadRemoteFeed,
