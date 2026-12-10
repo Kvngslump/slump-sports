@@ -1,4 +1,4 @@
-/* Vendored unchanged from slump-desktop app/js/boardtable.js @ 08409e0 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
+/* Vendored unchanged from slump-desktop app/js/boardtable.js @ 54d0ec8 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
 /* Props table (board): L5 / L10 / L20 / H2H / SZN hit-rate columns colored green→red, opponent
    defense-vs-stat chip, sortable headers and a settings drawer with a live "Show N results" count.
    All numbers come from the feed's game logs, DvP, team defense and tracking; missing ones are "—". */
@@ -67,6 +67,7 @@
       if (key === "odds") return num(row.s.price);
       if (key === "player") return row.p.player;
       if (key === "dvp") return row.x.dvp ? row.x.dvp.rank : null;
+      if (key === "quick") { const q = S.quickProj(row.p); return q ? q.value : null; }
       return null;
     };
     rows.sort((a, b) => {
@@ -97,7 +98,7 @@
 
   function head(c) {
     const th = (k, l) => `<th><button class="tbl-sort ${c.sort.col === k ? "on" : ""}" data-tbl-sort="${k}">${l}${c.sort.col === k ? (c.sort.dir === "asc" ? " ↑" : " ↓") : ""}</button></th>`;
-    return `<tr>${th("player", "Player")}${th("dvp", "Opp D")}${th("line", "Line")}${th("odds", "Price")}${th("chance", "Chance <small>unproven</small>")}${COLS.map((k) => th(k, k)).join("")}</tr>`;
+    return `<tr>${th("player", "Player")}${th("dvp", "Opp D")}${th("line", "Line")}${th("quick", `<span title="${esc(S.QUICK_TIP)}">Quick proj</span>`)}${th("odds", "Price")}${th("chance", "Chance <small>unproven</small>")}${COLS.map((k) => th(k, k)).join("")}</tr>`;
   }
   function row({ p, s, r, x }, side) {
     const dvp = x.dvp ? `<span class="tbl-chip ${{ "rank-good": "good", "rank-bad": "bad" }[S.rankClass(x.dvp.rank, x.dvp.n, side)] || ""}" title="Opponent rank ${x.dvp.rank} of ${x.dvp.n} vs ${esc(S.statShort(p.stat))} (1 allows the least)">${esc(S.statShort(p.stat))} #${x.dvp.rank}</span>` : `<span class="dim small">—</span>`;
@@ -108,7 +109,7 @@
       return `<td class="tbl-hr" style="${col}" title="${S.shrinkRates && w.shrunk != null ? S.esc(S.shrinkRates.label(w)) : ""}"><b>${pc(w)}</b>${raw}</td>`;
     };
     return `<tr><td><button class="link-btn tbl-player" data-open-prop="${esc(p.id)}" data-side="${side}"><b>${esc(p.player)}</b></button><div class="dim small">${esc(p.team)} vs ${esc(p.opp)} · ${S.sideLabel(side)} ${esc(p.line)} ${esc(S.statShort(p.stat))}</div></td>
-      <td>${dvp}</td><td>${esc(p.line)}</td><td>${num(s.price) == null ? "—" : `${s.price > 0 ? "+" : ""}${Math.round(s.price)}`}</td><td>${num(s.prob) == null ? "—" : S.pct(S.guard(s.prob), 0)}</td>${COLS.map(cell).join("")}</tr>`;
+      <td>${dvp}</td><td>${esc(p.line)}</td><td>${S.quickCell(p, { label: false })}</td><td>${num(s.price) == null ? "—" : `${s.price > 0 ? "+" : ""}${Math.round(s.price)}`}</td><td>${num(s.prob) == null ? "—" : S.pct(S.guard(s.prob), 0)}</td>${COLS.map(cell).join("")}</tr>`;
   }
 
   function drawer(props) {

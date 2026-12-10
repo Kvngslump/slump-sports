@@ -58,6 +58,11 @@ function viewOf(p, side) {
   if (side && window.S && S.lineView && S.idx && S.idx.props[p.id]) return S.lineView(p, side);
   return { line: p.line, s: side && p.sides && p.sides[side], posted: true };
 }
+function quickHtml(p) {
+  const q = S.quickProj(p, state.feed);
+  const tip = q ? `${S.QUICK_TIP} Here: avg ${Lib.fmt(q.avg)}, opp-scaled ${Lib.fmt(q.allow)} (${q.pos} vs ${q.opp}, ${q.n} games).` : `${S.QUICK_TIP} Missing an input for this one, so no number.`;
+  return `<span class="quick-proj" title="${Lib.esc(tip)}">Quick proj <b>${q ? Lib.esc(Lib.fmt(q.value)) : "—"}</b></span>`;
+}
 function edgeNote(p, line, s) {
   const mean = Lib.num(p.mean);
   const bits = [];
@@ -67,7 +72,10 @@ function edgeNote(p, line, s) {
     bits.push(`${Lib.fmt(Math.abs(d))} ${d >= 0 ? "over" : "under"} the line`);
   }
   if (s && Lib.num(s.ev) != null) bits.push(`EV ${s.ev >= 0 ? "+" : ""}${(s.ev * 100).toFixed(0)}%`);
-  return bits.length ? `<p class="prop-edge">${bits.map((b) => Lib.esc(b)).join(" · ")}</p>` : "";
+  // GB-66 Quick proj (same S.quickProj as the desktop, from the shipped game logs + DvP); "—" when an input is missing.
+  const quick = p && p.sport === "NBA" && window.S && typeof S.quickProj === "function" ? quickHtml(p) : "";
+  if (!bits.length && !quick) return "";
+  return `<p class="prop-edge">${bits.map((b) => Lib.esc(b)).join(" · ")}${quick ? `${bits.length ? " · " : ""}${quick}` : ""}</p>`;
 }
 
 function routeFromHash() {

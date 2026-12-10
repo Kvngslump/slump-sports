@@ -1,4 +1,4 @@
-/* Vendored unchanged from slump-desktop app/js/research.js @ 08409e0 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
+/* Vendored unchanged from slump-desktop app/js/research.js @ 54d0ec8 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
 /* Research tab (NBA prop page): stat strip, timeframe cards, alt-line slider, full filter catalog,
    splits, W/O players, saved filter sets, defense panel and season averages.
    Every number is computed from the feed (box scores, tracking, team defense, DvP, style).

@@ -324,3 +324,7 @@ b.mv { color: var(--blue-3); }
 }
 .prop-edge { font-size: 11px; color: var(--muted); margin: 0 0 8px; line-height: 1.4; }
 .prop-edge b { color: var(--text); font-weight: 700; }
+
+/* GB-66 Quick proj */
+.quick-proj { color: #93c5fd; white-space: nowrap; }
+.quick-proj b { color: #dbeafe; }

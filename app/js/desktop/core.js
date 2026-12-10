@@ -1,4 +1,4 @@
-/* Vendored unchanged from slump-desktop app/js/core.js @ 08409e0 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
+/* Vendored unchanged from slump-desktop app/js/core.js @ 54d0ec8 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
 /* Slump Sports native board: shared state, helpers and feed indexes.
    Every number on screen comes from the feed (data branch) or ESPN's public scoreboard.
    Missing data shows an empty state; nothing is invented. */
@@ -43,6 +43,7 @@ window.S = (function () {
     { id: "cheats", label: "Cheat Sheets", icon: "📑" },
     { id: "calc", label: "Calculators", icon: "🧮" },
     { id: "throwback", label: "Throwback", icon: "⏪" },
+    { id: "rewind", label: "Rewind helper", icon: "⏮️" },
     { id: "ask", label: "Ask", icon: "🧠" },
     { id: "mc", label: "Monte Carlo", icon: "🎲" },
     { id: "lines", label: "Line Movement", icon: "📈" },
@@ -271,7 +272,7 @@ window.S = (function () {
     if (S.addSyntheticMarkets) S.addSyntheticMarkets();   // player-page boxes for markets with no posted line
     const unmapped = [...new Set((f.props || []).map((p) => p.stat))].filter((c) => !MARKETS[c]);
     if (unmapped.length) console.warn(`[markets] no stat mapping for: ${unmapped.join(", ")} (player page shows the feed's values only)`);
-    state.slip = state.slip.filter((l) => (l.gl ? gameLegView(l) : idx.props[l.propId] && idx.props[l.propId].sides[l.side]));
+    state.slip = state.slip.filter((l) => (l.manual ? true : l.gl ? gameLegView(l) : idx.props[l.propId] && idx.props[l.propId].sides[l.side]));
   }
 
   function bestSide(p) {
@@ -322,6 +323,47 @@ window.S = (function () {
     const sums = Object.entries(tbl).map(([t, row]) => [t, parts.reduce((a, c) => a + (row[c] || 0), 0)]).sort((a, b) => a[1] - b[1]);
     const i = sums.findIndex(([t]) => t === team);
     return { rank: i + 1, n: sums.length, value: sums[i][1] };
+  }
+
+  // Quick projection (NBA, GB-66): (season average + what today's opponent allows to his position) / 2.
+  // The DvP table holds team totals per position group (G/F/C), so "what OPP allows" is put on this
+  // player's scale: season avg x (OPP's allowed to the group / league average allowed to the group).
+  // Combos sum their parts. Any missing input -> null (shown as "—"). Display only; not the model.
+  const QUICK_TIP = "Quick proj = (his season average + what today's opponent allows to his position) ÷ 2. " +
+    "\"Allows\" is his average scaled by what this opponent gives up to his position (G/F/C) vs the league average, " +
+    "from this season's defense-vs-position table. Combos add up their parts. A shortcut, not the model; unproven.";
+  const QUICK_PARTS = { PTS: ["PTS"], REB: ["REB"], AST: ["AST"], "3PM": ["3PM"], "3PA": ["3PA"], STL: ["STL"], BLK: ["BLK"],
+    TO: ["TO"], FGA: ["FGA"], PR: ["PTS", "REB"], PA: ["PTS", "AST"], RA: ["REB", "AST"], PRA: ["PTS", "REB", "AST"], STOCKS: ["STL", "BLK"] };
+  function quickProj(p, feedArg) {
+    const feed = feedArg || state.feed;
+    if (!p || p.sport !== "NBA" || !feed) return null;
+    const parts = QUICK_PARTS[String(p.stat || "").toUpperCase()];
+    const d = feed.dvp;
+    if (!parts || !d || !d.table || !d.league_avg) return null;
+    const pl = feed.players && feed.players[`${p.sport}|${p.pk}`];
+    const P = dvpPos(pl && pl.pos);
+    if (!pl || !P || !d.table[P] || !d.league_avg[P] || !Array.isArray(pl.log) || !pl.log.length) return null;
+    const tbl = d.table[P];
+    let row = tbl[p.opp];
+    if (!row && (typeof S !== "undefined") && S.R && S.R.canon) row = tbl[S.R.canon(p.opp)] || Object.keys(tbl).map((k) => (S.R.canon(k) === S.R.canon(p.opp) ? tbl[k] : null)).find(Boolean);
+    if (!row) return null;
+    const out = { value: 0, avg: 0, allow: 0, parts: [], pos: P, opp: p.opp, n: 0 };
+    for (const c of parts) {
+      const xs = pl.log.map((g) => (g && g.s ? num(g.s[c]) : null)).filter((v) => v != null);
+      const opp = num(row[c]), lg = num(d.league_avg[P][c]);
+      if (!xs.length || opp == null || lg == null || lg <= 0) return null;
+      const avg = xs.reduce((a, v) => a + v, 0) / xs.length;
+      const allow = avg * (opp / lg);
+      out.parts.push({ stat: c, avg, allow, quick: (avg + allow) / 2, n: xs.length });
+      out.avg += avg; out.allow += allow; out.value += (avg + allow) / 2; out.n = Math.max(out.n, xs.length);
+    }
+    return out;
+  }
+  const quickText = (p) => { const q = quickProj(p); return q ? fmt(q.value) : "—"; };
+  function quickCell(p, opts = {}) {
+    const q = quickProj(p);
+    const tip = q ? QUICK_TIP + " Here: avg " + fmt(q.avg) + ", opp-scaled " + fmt(q.allow) + " (" + q.pos + " vs " + q.opp + ", " + q.n + " games)." : QUICK_TIP + " Missing an input for this one, so no number.";
+    return '<span class="quick-proj" title="' + esc(tip) + '">' + (opts.label === false ? "" : '<span class="quick-lbl">Quick proj</span> ') + (q ? '<b>' + esc(fmt(q.value)) + '</b>' : '<b class="dim">—</b>') + '</span>';
   }
   function rankClass(rank, n, side = "over") {
     if (num(rank) == null || !n) return "rank-mid";
@@ -440,5 +482,5 @@ window.S = (function () {
 
   return { text, injuryPill, GUARD_LO, GUARD_HI, GREEN, RED, SPORTS, ALL_SPORTS, ENABLED_SPORTS, sportEnabled, filterFeed, NAV, BOOKS, COMBOS, state, idx, persist, esc, num, guard, pct, fmt, signed, ENABLED_APPS, ALL_APPS, appEnabled,
     american, kelly, etTime, etStamp, initials, hex, sideLabel, statShort, statLong, statTitle, humanize, label, teamColor, logoImg, buildIndex, bestSide, bestScore,
-    player, playerKeyOf, gameOf, statValues, dvpPos, dvpRank, rankClass, pickText, FOLLOWED, matchupCodes, NO_PRICE_BOOKS, legPricedFor, gameLegView, gamePickText, amerToProb, toast, emptyState, buildButton, statusTone, TODAY_SPORTS, MARKETS, etDateKey, etDay, gameWhen, ageTag, dayBucket, hitPair, modelOf, RAW_TIP, CAL_TIP, sideHit, rawOf, render: () => {} };
+    player, playerKeyOf, gameOf, statValues, dvpPos, dvpRank, rankClass, pickText, FOLLOWED, matchupCodes, NO_PRICE_BOOKS, legPricedFor, gameLegView, gamePickText, amerToProb, toast, emptyState, buildButton, statusTone, TODAY_SPORTS, MARKETS, etDateKey, etDay, gameWhen, ageTag, dayBucket, hitPair, modelOf, RAW_TIP, CAL_TIP, sideHit, rawOf, quickProj, quickText, quickCell, QUICK_TIP, render: () => {} };
 })();
