@@ -29,7 +29,7 @@ def main():
         page.wait_for_selector(".card")
 
         # Open a player with a real line and a model curve.
-        page.evaluate("() => { location.hash = '#/player/NBA%7Cjoel%20embiid'; }")
+        page.evaluate("() => { location.hash = '#/player/NBA%7Cjayson%20tatum'; }")
         page.wait_for_selector(".alt-picker")
         page.wait_for_timeout(200)
         text = clean(page)
@@ -84,11 +84,11 @@ def main():
         page.wait_for_timeout(200)
         slip = clean(page)
         assert str(typed) in slip or f"{typed:g}" in slip
-        assert "Joel Embiid" in slip or "Embiid" in slip
+        assert "Jayson Tatum" in slip or "Tatum" in slip
         shot(page, "book-line-slip.png", full=True)
 
         # Reset returns to the posted line (memory only, like desktop; the slip leg keeps the typed line).
-        page.evaluate("() => { location.hash = '#/player/NBA%7Cjoel%20embiid'; }")
+        page.evaluate("() => { location.hash = '#/player/NBA%7Cjayson%20tatum'; }")
         page.wait_for_selector(".alt-reset")
         tap_center(page, page.locator(".alt-reset").first)
         page.wait_for_timeout(250)

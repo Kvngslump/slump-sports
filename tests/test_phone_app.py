@@ -116,13 +116,13 @@ def main():
         shot(page, "iphone-lab-similar.png", full=True)
 
         # From a player page: open Embiid's lab if he is on the board
-        page.goto(BASE + "#/player/" + "NBA%7Cjoel%20embiid", wait_until="domcontentloaded")
+        page.goto(BASE + "#/player/" + "NBA%7Cjayson%20tatum", wait_until="domcontentloaded")
         load_fixture(page)
         link = page.locator("[data-open-lab]")
         if link.count():
             tap_center(page, link.first)
             page.wait_for_selector(".lab-body")
-            assert "Joel Embiid" in clean(page)
+            assert "Jayson Tatum" in clean(page)
             tap_center(page, page.locator("[data-lab-tab=shots]"))
             page.locator(".lab-court-wrap").scroll_into_view_if_needed()
             shot(page, "iphone-lab-embiid-shots.png", full=True)
@@ -269,13 +269,13 @@ def main():
         page.wait_for_function("() => document.body.innerText.includes('Key works')")
         shot(page, "iphone-settings-gemini.png", full=True)
         nav(page, "Board")
-        page.goto(BASE + "#/player/" + "NBA%7Cjoel%20embiid", wait_until="domcontentloaded")
+        page.goto(BASE + "#/player/" + "NBA%7Cjayson%20tatum", wait_until="domcontentloaded")
         load_fixture(page)
         page.wait_for_selector("[data-ask-prop]")
         tap_center(page, page.locator("[data-ask-prop]").first)
         page.wait_for_selector(".ai-text", timeout=15000)
         text = clean(page)
-        assert "Embiid" in text and "app analysis" in text and "Gemini + Search" in text and "espn.com" in text
+        assert "Tatum" in text and "app analysis" in text and "Gemini + Search" in text and "espn.com" in text
         assert "EV —" in text or "EV +" in text or "EV -" in text
         shot(page, "iphone-ask-prop.png", full=True)
         posts = [u for u, k in seen if ":generateContent" in u]
