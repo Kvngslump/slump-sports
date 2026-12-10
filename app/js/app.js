@@ -159,6 +159,27 @@ function hitClass(prob) {
   return "";
 }
 
+// Quick proj, the ex-blowout line and the top pregame note for an NBA card (desktop modules; "—" when data is missing).
+const _scout = { feed: null, map: new Map() };
+function scoutBits(p, line) {
+  if (p.sport !== "NBA" || !window.S || !S.scout || !S.quickProj) return "";
+  if (_scout.feed !== state.feed) { _scout.feed = state.feed; _scout.map = new Map(); }
+  const k = p.id + "|" + line;
+  if (!_scout.map.has(k)) {
+    const pv = Object.assign(Object.create(p), { line });
+    let r = null;
+    try { r = { s: S.scout(pv), q: S.quickProj(pv, state.feed) }; } catch { r = null; }
+    _scout.map.set(k, r);
+  }
+  const r = _scout.map.get(k);
+  if (!r) return "";
+  const b = r.s && r.s.blow;
+  const note = r.s && r.s.notes.find((n) => !/^Small sample/.test(n));
+  return `<div class="card-proj"><span>Model <b>${Lib.num(p.mean) != null ? Lib.esc(Lib.fmt(p.mean)) : "—"}</b> <i>unproven</i></span><span>Quick <b>${r.q ? Lib.esc(Lib.fmt(r.q.value)) : "—"}</b></span></div>
+      <div class="card-scout">Ex-blowout avg <b>${b ? Lib.esc(Lib.fmt(b.ex)) : "—"}</b>${b ? ` <small>(all ${Lib.esc(Lib.fmt(b.all))})</small>` : ""}</div>
+      ${note ? `<div class="card-note">${Lib.esc(note)}</div>` : ""}`;
+}
+
 function cardHtml(p, feed) {
   const side = Lib.bestSide(p);
   const s = side && p.sides[side];
@@ -192,6 +213,7 @@ function cardHtml(p, feed) {
         <span class="card-stat">${Lib.esc(Lib.statShort(p.stat))}</span>
       </div>
       <div class="card-hit">${Lib.esc(Lib.sideLabel(side))} · hit <b class="${hitClass(gpView)}">${Lib.esc(Lib.pct(gpView, 0))}</b> guarded${l10 ? " · " + Lib.esc(l10) : ""}</div>
+      ${scoutBits(p, view.line)}
     </div>
     <div class="card-foot">
       <span class="${side === "over" ? "on" : ""}">↑ More</span>
@@ -241,6 +263,16 @@ function recentLog(pl, stat) {
   return `<div class="log"><table><thead><tr><th>Date</th><th>Opp</th><th>${Lib.esc(Lib.statShort(code))}</th><th>Min</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
+// The desktop's Scouting card (blowout-adjusted average, vs opponent, pregame notes, teammate on/off) as a tappable section.
+function scoutCard(p, line, open) {
+  if (p.sport !== "NBA" || !window.S || !S.scoutPanel || ["SPREAD", "GAME_TOTAL", "TEAM_TOTAL"].includes(p.stat)) return "";
+  let html = "";
+  try { html = S.scoutPanel(Object.assign(Object.create(p), { line })); } catch { html = ""; }
+  if (!html) return "";
+  return `<details class="scout-det dk" ${open ? "open" : ""}><summary>🔎 Scouting · ${Lib.esc(Lib.statShort(p.stat))}</summary>${html}
+    <button type="button" class="ghost lab-link" data-go="glossary">What do these mean? · Help &amp; Glossary</button></details>`;
+}
+
 function renderPlayer() {
   const f = state.feed;
   if (!f) return renderNeedFeed();
@@ -256,7 +288,7 @@ function renderPlayer() {
   const vs = p0 ? (p0.game || [p0.team, p0.opp].filter(Boolean).join(" vs ")) : (pl && pl.team) || "";
   const when = p0 && p0.start ? Lib.etTime(p0.start) : "";
   const inj = p0 ? injuryLabel(p0, f) : "";
-  const propsHtml = props.sort((a, b) => Lib.bestScore(b) - Lib.bestScore(a)).map((p) => {
+  const propsHtml = props.sort((a, b) => Lib.bestScore(b) - Lib.bestScore(a)).map((p, pi) => {
     const best = Lib.bestSide(p) || "over";
     const view = viewOf(p, best);
     const inSlip = (side) => {
@@ -284,6 +316,7 @@ function renderPlayer() {
       ${src ? `<div class="card-meta">Line from ${Lib.esc(src)}${view.posted ? "" : " · not the posted line"}</div>` : ""}
       ${picker}
       ${edgeNote(p, view.line, view.s)}
+      ${scoutCard(p, view.line, pi === 0)}
       <div class="sides">${sideBtn("over")}${sideBtn("under")}</div>
       ${why ? `<p class="prop-why">${Lib.esc(why)}</p>` : ""}
       ${p.sport === "NBA" && !["SPREAD", "GAME_TOTAL", "TEAM_TOTAL"].includes(p.stat) ? `<button type="button" class="ghost lab-link" data-open-lab="${Lib.esc(p.id)}">🔬 Open in Prop Lab · graph & shot chart</button>` : ""}

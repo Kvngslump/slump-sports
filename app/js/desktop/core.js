@@ -1,4 +1,4 @@
-/* Vendored unchanged from slump-desktop app/js/core.js @ 54d0ec8 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
+/* Vendored unchanged from slump-desktop app/js/core.js @ 3ba7c7f by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
 /* Slump Sports native board: shared state, helpers and feed indexes.
    Every number on screen comes from the feed (data branch) or ESPN's public scoreboard.
    Missing data shows an empty state; nothing is invented. */
