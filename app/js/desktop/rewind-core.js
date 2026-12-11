@@ -1,4 +1,4 @@
-/* Vendored unchanged from slump-desktop app/js/rewind-core.js @ 763a005 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
+/* Vendored unchanged from slump-desktop app/js/rewind-core.js @ b1649d4 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
 /* Rewind helper (GB-67): Chalkboard Rewind rounds, points only. Pure functions, no DOM, so the desktop
    screen, the tests and (ported) the Streamlit page share one method. Data: data/desktop/rewind.json.gz
    (ESPN regular-season game logs + Basketball-Reference team Pace/DRtg per season). Every number comes

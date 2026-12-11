@@ -1,4 +1,4 @@
-/* Vendored unchanged from slump-desktop app/js/rewind.js @ 763a005 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
+/* Vendored unchanged from slump-desktop app/js/rewind.js @ b1649d4 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
 /* Rewind helper screen (desktop). He types the Chalkboard Rewind line and the four cards; RewindCore filters
    each player's real games in that span to the ones matching the Pace / Opp Def. / Minutes hints and ranks
    the cards. Estimates only: tier cutoffs are guesses until calibrated. Nothing here places a bet. */
