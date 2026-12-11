@@ -1,6 +1,6 @@
 /* Offline shell only. Never cache the private board feed or a token. */
 "use strict";
-const SHELL = "slump-app-shell-v19";
+const SHELL = "slump-app-shell-v20";
 const ASSETS = [
   "./",
   "./index.html",

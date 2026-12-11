@@ -406,11 +406,34 @@ function payoutEditorHtml(book) {
       <button type="button" class="ghost" data-pay-close>Close</button></div></div>`;
 }
 
+// 1.8.7: what the slip pays. A multiplier ("6", "6x") or American odds ("-110", "+250"; several multiply for a parlay).
+function parsePays(text) {
+  const t = String(text == null ? "" : text).trim().toLowerCase();
+  if (!t) return null;
+  const toks = t.split(/[\s,;/]+/).filter(Boolean);
+  if (toks.every((x) => /^[+-]\d+(?:\.\d+)?$/.test(x))) {
+    let m = 1;
+    for (const x of toks) { const v = +x; if (v >= 100) m *= 1 + v / 100; else if (v <= -100) m *= 1 + 100 / Math.abs(v); else return null; }
+    return Math.round(m * 10000) / 10000;
+  }
+  const mt = /^@?\s*(\d+(?:\.\d+)?)\s*x?$/.exec(t);
+  return mt && +mt[1] > 0 ? +mt[1] : null;
+}
+// The multiplier the Slip Builder shows: typed first, else the book's table for this many legs.
+function slipMultNow() {
+  const n = slipLegs().length;
+  const table = Lib.payoutTable(state.feed, state.book, userPayouts);
+  const typed = parsePays(state.slipPayout);
+  const flexPays = state.slipType === "flex" && table && table.flex ? table.flex[String(n)] : null;
+  const fromTable = state.slipType === "flex" ? (flexPays ? Lib.num(flexPays[String(n)]) : null) : Lib.powerMult(table, n);
+  return { typed, fromTable, mult: typed != null ? typed : fromTable };
+}
+
 function renderSlip() {
   const legs = slipLegs();
   const table = Lib.payoutTable(state.feed, state.book, userPayouts);
   const n = legs.length;
-  const typed = Lib.num(parseFloat(String(state.slipPayout).replace(/x$/i, "").trim()));
+  const typed = parsePays(state.slipPayout);
   const flexMode = state.slipType === "flex";
   const flexPays = table && table.flex ? table.flex[String(n)] : null;
   const fromTable = flexMode ? (flexPays ? Lib.num(flexPays[String(n)]) : null) : Lib.powerMult(table, n);
@@ -442,12 +465,13 @@ function renderSlip() {
       </div>`).join("") : `<div class="empty"><b>No legs yet</b>Open a player from the board and tap More or Less, or add a spread / total from Game Lines.</div>`}
     <div class="field">
       <label for="slip-payout">Payout your ${Lib.esc(state.book)} slip shows (×). ${fromTable != null && typed == null ? `Your table has ${fromTable}× for ${n} legs — confirm or type over it.` : "Leave blank if you have not looked it up."}</label>
-      <input id="slip-payout" inputmode="decimal" placeholder="${fromTable != null ? fromTable : "e.g. 6"}" value="${Lib.esc(state.slipPayout)}" />
+      <input id="slip-payout" inputmode="decimal" placeholder="${fromTable != null ? fromTable : "e.g. 6 or -110 / +250"}" value="${Lib.esc(state.slipPayout)}" />
     </div>
     <div class="summary">
       <div class="row"><span>Legs</span><b>${n}</b></div>
       <div class="row"><span>All-hit chance (if independent, guarded)</span><b>${Lib.esc(Lib.pct(chance, 1))}</b></div>
       <div class="row"><span>Multiplier used</span><b>${mult == null ? "—" : Lib.esc(fmtMult(mult))}</b></div>
+      <div class="row"><span>Payout if every leg hits</span><b>${mult == null ? "— (type the multiplier or odds)" : "$" + (state.stake * mult).toFixed(2) + " ($" + Number(state.stake).toFixed(2) + " × " + Lib.esc(fmtMult(mult)) + (typed == null ? ", estimated from the table · type over it" : "") + ")"}</b></div>
       <div class="row"><span>EV if that payout is real</span><b class="${ev == null ? "" : ev >= 0 ? "good" : "bad"}">${Lib.esc(evTxt)}</b></div>
     </div>
     ${hasGame ? `<p class="note">A game-line leg has no chance in this summary, so the all-hit chance and EV show “—”. The multiplier is only what you typed.</p>` : ""}
@@ -673,8 +697,7 @@ function onClick(e) {
   if (t.dataset.slipType) { state.slipType = t.dataset.slipType; persist(); render(); return; }
   if (t.dataset.saveSlip != null) {
     if (!window.Tracker) return;
-    const typed = Lib.num(parseFloat(String(state.slipPayout).replace(/x$/i, "").trim()));
-    const saved = Tracker.saveFromSlip(App, { type: state.slipType, stake: state.stake, mult: typed });
+    const saved = Tracker.saveFromSlip(App, { type: state.slipType, stake: state.stake, mult: slipMultNow().mult });
     toast(saved ? `Saved ${saved.id} to the tracker.` : "Nothing to save.");
     return;
   }

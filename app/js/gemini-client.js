@@ -84,14 +84,39 @@ function buildUserPrompt(question, context) {
   return `USER QUESTION:\n${q}\n\nAPP_DATA (JSON, the only source for numbers):\n${json}`;
 }
 
-function buildBody(question, context, { search = true } = {}) {
+// Thinking models (Gemini 3 and later) count thinking tokens against maxOutputTokens, and gemini-4-hydrogen
+// thinks at "high" by default, so an 8192 cap can be used up before any answer text (empty reply, MAX_TOKENS).
+// generationConfig.thinkingConfig.thinkingLevel is documented for Gemini 3+ only; older models (2.5) return an
+// error when it is set, so it is added per model. Checked Dec 11, 2026 against ai.google.dev/api/generate-content.
+const BASE_MAX_TOKENS = 8192;
+const THINKING_MAX_TOKENS = 24576;
+function supportsThinkingLevel(model) { return /^gemini-(?:[3-9]|\d{2,})(?:[.-]|$)/.test(String(model || "")); }
+function generationConfig(model) {
+  return supportsThinkingLevel(model)
+    ? { temperature: 0.6, maxOutputTokens: THINKING_MAX_TOKENS, thinkingConfig: { thinkingLevel: "LOW" } }
+    : { temperature: 0.6, maxOutputTokens: BASE_MAX_TOKENS };
+}
+// Copy of a request body with the generationConfig this model accepts (thinkingLevel only on Gemini 3+).
+function bodyForModel(body, model) {
+  const out = { ...(body || {}) };
+  const gc = { ...(out.generationConfig || {}) };
+  delete gc.thinkingConfig;
+  const want = generationConfig(model);
+  gc.maxOutputTokens = Math.max(Number(gc.maxOutputTokens) || 0, want.maxOutputTokens);
+  if (gc.temperature == null) gc.temperature = want.temperature;
+  if (want.thinkingConfig) gc.thinkingConfig = { ...want.thinkingConfig };
+  out.generationConfig = gc;
+  return out;
+}
+
+function buildBody(question, context, { search = true, model = null } = {}) {
   const body = {
     systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
     contents: [{ role: "user", parts: [{ text: buildUserPrompt(question, context) }] }],
-    generationConfig: { temperature: 0.6, maxOutputTokens: 8192 },
+    generationConfig: { temperature: 0.6, maxOutputTokens: BASE_MAX_TOKENS },
   };
   if (search) body.tools = [{ google_search: {} }];
-  return body;
+  return model ? bodyForModel(body, model) : body;
 }
 
 // ---------------------------------------------------------------- response / errors
@@ -215,7 +240,7 @@ async function postOnce(key, model, body, fetchImpl, timeoutMs) {
   const t = ac ? setTimeout(() => ac.abort(), timeoutMs) : null;
   try {
     const res = await fetchImpl(modelUrl(model), { method: "POST", signal: ac ? ac.signal : undefined,
-      headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) });
+      headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(bodyForModel(body, model)) });
     let json = null;
     try { json = await res.json(); } catch { json = null; }
     return { status: res.status, ok: !!res.ok, json };
@@ -237,6 +262,7 @@ async function generate(key, question, context, opts = {}) {
   const order = workingModel ? [workingModel, ...MODELS.filter((m) => m !== workingModel)] : MODELS.slice();
   let last = { ok: false, reason: "error", message: "Gemini could not be reached." };
   let calls = 0, waited = 0, kinds = [];
+  let partial = null;   // best cut-off answer (MAX_TOKENS), returned only if every later model fails too
   for (const model of order) {
     let retries = 0;
     for (;;) {
@@ -250,12 +276,20 @@ async function generate(key, question, context, opts = {}) {
         break;
       }
       if (r.ok) {
-        workingModel = model;
-        if (opts.rawOk) { const out = { ok: true, model, calls }; storeAnswer(question, context, { ok: true, model }, now()); return out; }
+        if (opts.rawOk) { workingModel = model; const out = { ok: true, model, calls }; storeAnswer(question, context, { ok: true, model }, now()); return out; }
         const p = parseResponse(r.json);
         const out = { ...p, model, calls };
-        if (out.ok) storeAnswer(question, context, out, now());
-        return out;
+        if (out.ok && !out.truncated) { workingModel = model; storeAnswer(question, context, out, now()); return out; }
+        if (out.ok) {
+          // Cut off at the length limit: keep it, but try the next model for a full answer.
+          if (!partial) partial = out;
+          last = { ok: false, reason: "empty", message: "Gemini's answer was cut off at the length limit." };
+        } else if (out.reason === "blocked") {
+          return redactResult(out, k);
+        } else {
+          last = { ok: false, reason: "empty", message: out.message || "Gemini returned an empty answer." };
+        }
+        break;   // empty or cut off: next model
       }
       last = { ok: false, ...classifyHttp(r.status, r.json) };
       if (last.quota) kinds.push(last.quota);
@@ -282,8 +316,9 @@ async function generate(key, question, context, opts = {}) {
     if (last.reason === "auth" || last.reason === "bad_request" || last.reason === "blocked" || last.reason === "network" || last.reason === "timeout") {
       return redactResult({ ...last, calls }, k);
     }
-    // rate_limit and model (404) fall through to the next model.
+    // rate_limit, model (404) and empty / cut-off answers fall through to the next model.
   }
+  if (partial) return redactResult({ ...partial, calls }, k);
   if (last.reason === "rate_limit") {
     const kind = kinds.includes("daily") && !kinds.includes("minute") ? "daily"
       : kinds.includes("minute") && !kinds.includes("daily") ? "minute"
@@ -319,7 +354,7 @@ async function testKey(key, opts = {}) {
   } finally { if (t) clearTimeout(t); }
 }
 
-const API = { MODELS, SYSTEM_PROMPT, CACHE_TTL_MS, MAX_RETRIES, MAX_RETRY_WAIT_MS, normalizeKey, validKey, last4, redact, buildBody, buildUserPrompt, parseResponse, classifyHttp, googleDetail, generate, testKey,
+const API = { MODELS, supportsThinkingLevel, generationConfig, bodyForModel, SYSTEM_PROMPT, CACHE_TTL_MS, MAX_RETRIES, MAX_RETRY_WAIT_MS, normalizeKey, validKey, last4, redact, buildBody, buildUserPrompt, parseResponse, classifyHttp, googleDetail, generate, testKey,
   cacheKey, cachedAnswer, storeAnswer, clearAnswerCache, retryDelayMs, quotaKind, rateLimitMessage,
   _setWorkingModel: (m) => { workingModel = m; } };
   window.GeminiClient = API;
