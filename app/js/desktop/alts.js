@@ -1,4 +1,4 @@
-/* Vendored unchanged from slump-desktop app/js/alts.js @ 3ba7c7f by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
+/* Vendored unchanged from slump-desktop app/js/alts.js @ 763a005 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
 /* Alternate lines: real posted lines (other Underdog rows, Odds API books) plus a typed custom line.
  * A new line is re-graded on the same model curve the engine uses (engine/dist.py family_for/side_prob:
  * Normal for most stats, Poisson / NegBin for low counts) with the posted line's calibration gap kept,

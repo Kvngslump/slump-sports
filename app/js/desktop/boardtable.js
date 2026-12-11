@@ -1,4 +1,4 @@
-/* Vendored unchanged from slump-desktop app/js/boardtable.js @ 3ba7c7f by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
+/* Vendored unchanged from slump-desktop app/js/boardtable.js @ 763a005 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
 /* Props table (board): L5 / L10 / L20 / H2H / SZN hit-rate columns colored green→red, opponent
    defense-vs-stat chip, sortable headers and a settings drawer with a live "Show N results" count.
    All numbers come from the feed's game logs, DvP, team defense and tracking; missing ones are "—". */

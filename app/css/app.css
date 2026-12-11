@@ -371,3 +371,12 @@ b.mv { color: var(--blue-3); }
 .gl-phone .gl-item > summary { min-height: 48px; display: flex; align-items: center; padding: 0 12px; font-weight: 700; cursor: pointer; }
 .gl-phone .gl-item p, .gl-phone .gl-item div { padding: 0 12px 10px; font-size: 13px; line-height: 1.45; color: var(--muted); }
 .dk .scout-panel .panel-head { padding: 0 0 6px; }
+
+/* Rewind: card count + picks controls */
+.rw-top { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rw-top .rw-line { margin: 4px 0 10px; }
+.rw-count { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; }
+.rw-count button { min-height: 48px; flex: 1 1 120px; }
+.rw-pc { position: relative; }
+.rw-phone .rw-x { position: absolute; top: -12px; right: 8px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #1e3a8a; background: #0b1220; color: #93c5fd; font-size: 16px; }
+.rw-count button:disabled, .rw-phone button:disabled { opacity: .45; }

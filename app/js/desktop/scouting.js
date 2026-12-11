@@ -1,4 +1,4 @@
-/* Vendored unchanged from slump-desktop app/js/scouting.js @ 3ba7c7f by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
+/* Vendored unchanged from slump-desktop app/js/scouting.js @ 763a005 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
 /* Scouting (NBA): blowout-adjusted averages, his history vs tonight's opponent, short pregame notes and teammate on/off
    splits, all computed in the app from the feed's game logs (S.R.games), injuries, rest and odds. Nothing is invented:
    a block with too little data shows "—". Display only; it never changes the model, the probabilities or the 5-85% guard. */
@@ -132,7 +132,7 @@
     if (!p || p.sport !== "NBA") return "";
     const s = scout(p);
     if (!s) return "";
-    const lab = R.LABEL[s.code] || s.code, b = s.blow, v = s.vs;
+    const lab = R.LABEL[s.code] || (S.statShort ? S.statShort(s.code) : s.code), b = s.blow, v = s.vs;
     const blow = b
       ? `<div class="sc-kv"><span>All games</span><b>${f1(b.all)}</b><small>${b.n} games · over ${esc(b.line)}: ${b.hitsAll}/${b.n}</small></div>
          <div class="sc-kv"><span>Ex-blowouts</span><b>${f1(b.ex)}</b><small>${b.calmN} games · over ${esc(b.line)}: ${b.hitsCalm}/${b.calmN}</small></div>

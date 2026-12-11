@@ -1,4 +1,4 @@
-/* Vendored unchanged from slump-desktop app/js/rewind-core.js @ 3ba7c7f by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
+/* Vendored unchanged from slump-desktop app/js/rewind-core.js @ 763a005 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
 /* Rewind helper (GB-67): Chalkboard Rewind rounds, points only. Pure functions, no DOM, so the desktop
    screen, the tests and (ported) the Streamlit page share one method. Data: data/desktop/rewind.json.gz
    (ESPN regular-season game logs + Basketball-Reference team Pace/DRtg per season). Every number comes
@@ -136,15 +136,17 @@
     Object.assign(out, { ok: true, player: player[0], seasons, want, used, widened, match: m, span, minCut, smallSample: m.n < MIN_N, matchGames: widened === "all" ? games : matchSet(games, used), spanAll: games });
     return out;
   }
-  function evaluateRound(data, line, cards) {
+  // topN: how many picks he makes (1, 2 or 3); the top topN ranked cards get the "Top N" badge. Default 2.
+  function evaluateRound(data, line, cards, topN) {
     const L = Number(line);
+    const top = [1, 2, 3].includes(Number(topN)) ? Number(topN) : 2;
     const res = cards.map((c) => (c && c.player ? evaluateCard(data, L, c) : null));
     // Rank score: matching-game hit rate pulled toward his whole-span rate by MIN_N games, so 4-for-4 does not beat 20-for-24.
     for (const r of res) if (r && r.ok) { r.match = summarize(r.matchGames, L); r.span = summarize(r.spanAll, L); r.score = r.match.n || r.span.n ? (r.match.hits + MIN_N * (r.span.rate || 0)) / (r.match.n + MIN_N) : null; }
     const ranked = res.map((r, i) => ({ r, i })).filter((x) => x.r && x.r.ok && x.r.score != null)
       .sort((a, b) => b.r.score - a.r.score || b.r.match.n - a.r.match.n);
-    ranked.forEach((x, k) => { x.r.rank = k + 1; x.r.top = k < 2; });
-    return { line: L, cards: res, order: ranked.map((x) => x.i) };
+    ranked.forEach((x, k) => { x.r.rank = k + 1; x.r.top = k < top; });
+    return { line: L, cards: res, order: ranked.map((x) => x.i), topN: top };
   }
   const api = { HINT_NAME, summarize, TIERS, MIN_N, norm, tierOf, spanSeasons, parseSpan, findPlayer, names, spanGames, evaluateCard, evaluateRound };
   root.RewindCore = api;
