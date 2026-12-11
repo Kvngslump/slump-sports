@@ -1,4 +1,4 @@
-/* Vendored unchanged from slump-desktop app/js/glossary.js @ b1649d4 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
+/* Vendored unchanged from slump-desktop app/js/glossary.js @ f12674a by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
 /* Help & Glossary. Text is written from the engine and app code (engine/score.py, prob_guard.py,
    calibration.py, ask_check.py, heater.py, steam.py, edges.py, montecarlo.py, desktop_feed.py and
    this app). If the data feed carries glossary entries from sportstool-app, those are shown first. */

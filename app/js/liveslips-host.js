@@ -47,7 +47,10 @@
         }
       }
     }
-    return { players: [...rows.values()], dnp };
+    // 1.8.6: NBA quarter / half totals from the same summary (desktop periods-core.js); only players whose periods add up to the box.
+    let periods = {};
+    if (sport === "NBA" && window.PeriodsCore) { try { periods = window.PeriodsCore.nbaPeriodStats(json); } catch { periods = {}; } }
+    return { players: [...rows.values()], dnp, periods };
   }
 
   async function espnDay(sport, date, teams) {
@@ -70,6 +73,7 @@
         if (!res.ok) continue;
         const p = playersFromSummary(sport, await res.json());
         ev.players = p.players; ev.dnp = p.dnp;
+        if (p.periods && Object.keys(p.periods).length) ev.periods = p.periods;
       } catch { /* other games can still show */ }
     }
     return { date, sport, games: events };

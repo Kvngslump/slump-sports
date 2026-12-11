@@ -1,4 +1,4 @@
-/* Vendored unchanged from slump-desktop app/js/core.js @ b1649d4 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
+/* Vendored unchanged from slump-desktop app/js/core.js @ f12674a by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
 /* Slump Sports native board: shared state, helpers and feed indexes.
    Every number on screen comes from the feed (data branch) or ESPN's public scoreboard.
    Missing data shows an empty state; nothing is invented. */
@@ -99,7 +99,10 @@ window.S = (function () {
       return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
     }).join(" ");
   }
-  const statLong = (code) => LONG[code] || SHORT[code] || humanize(code);
+  // 1.8.6 quarter / half props: PTS_1Q, PRA_1H ... Same base names, with the period in front ("1Q Points").
+  const PERIOD_RE = /^(.+)_(1Q|2Q|3Q|4Q|1H|2H)$/;
+  const periodSplit = (code) => { const m = PERIOD_RE.exec(String(code || "")); return m ? { base: m[1], per: m[2] } : null; };
+  const statLong = (code) => { const sp = periodSplit(code); return sp && !LONG[code] ? `${sp.per} ${LONG[sp.base] || SHORT[sp.base] || humanize(sp.base)}` : LONG[code] || SHORT[code] || humanize(code); };
   // A prop's market name: the feed's stat_name when it is words, else the label map.
   const statTitle = (p) => (p && p.stat_name && !/_/.test(p.stat_name) ? p.stat_name : statLong(p && p.stat));
   const label = (key) => LONG[key] || (/_/.test(String(key)) ? (s => s.charAt(0) + s.slice(1).toLowerCase())(humanize(key)) : String(key));
@@ -126,6 +129,8 @@ window.S = (function () {
   // DvP table has them (3PM -> 3PA, 3P%). DD/TD use PTS/REB/AST only. Codes without DvP data simply drop out.
   const DVP_EXTRA = { "3PM": ["3PA", "3P%"] };
   function matchupCodes(code) {
+    const psp = periodSplit(code);
+    if (psp) return matchupCodes(psp.base);                 // a quarter / half prop uses its full-game stat's defense-vs-position
     const m = MARKETS[code];
     if (!m) return [code];
     if (m.dd) return ["PTS", "REB", "AST"];
@@ -240,7 +245,7 @@ window.S = (function () {
   const initials = (name) => String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   const hex = (c) => (c ? (String(c).startsWith("#") ? c : `#${c}`) : "#1f1f1f");
   const sideLabel = (side) => (side === "over" ? "More" : "Less");
-  const statShort = (code) => SHORT[code] || LONG[code] || humanize(code);
+  const statShort = (code) => { const sp = periodSplit(code); return sp && !SHORT[code] ? `${sp.per} ${SHORT[sp.base] || LONG[sp.base] || humanize(sp.base)}` : SHORT[code] || LONG[code] || humanize(code); };
 
   function teamColor(sport, abbr) {
     for (const g of (state.feed && state.feed.games) || []) {
@@ -271,7 +276,7 @@ window.S = (function () {
       idx.counts[p.sport] = (idx.counts[p.sport] || 0) + 1;
     }
     if (S.addSyntheticMarkets) S.addSyntheticMarkets();   // player-page boxes for markets with no posted line
-    const unmapped = [...new Set((f.props || []).map((p) => p.stat))].filter((c) => !MARKETS[c]);
+    const unmapped = [...new Set((f.props || []).map((p) => p.stat))].filter((c) => !MARKETS[c] && !periodSplit(c));
     if (unmapped.length) console.warn(`[markets] no stat mapping for: ${unmapped.join(", ")} (player page shows the feed's values only)`);
     state.slip = state.slip.filter((l) => (l.manual ? true : l.gl ? gameLegView(l) : idx.props[l.propId] && idx.props[l.propId].sides[l.side]));
   }
@@ -483,5 +488,5 @@ window.S = (function () {
 
   return { text, injuryPill, GUARD_LO, GUARD_HI, GREEN, RED, SPORTS, ALL_SPORTS, ENABLED_SPORTS, sportEnabled, filterFeed, NAV, BOOKS, COMBOS, state, idx, persist, esc, num, guard, pct, fmt, signed, ENABLED_APPS, ALL_APPS, appEnabled,
     american, kelly, etTime, etStamp, initials, hex, sideLabel, statShort, statLong, statTitle, humanize, label, teamColor, logoImg, buildIndex, bestSide, bestScore,
-    player, playerKeyOf, gameOf, statValues, dvpPos, dvpRank, rankClass, pickText, FOLLOWED, matchupCodes, NO_PRICE_BOOKS, legPricedFor, gameLegView, gamePickText, amerToProb, toast, emptyState, buildButton, statusTone, TODAY_SPORTS, MARKETS, etDateKey, etDay, gameWhen, ageTag, dayBucket, hitPair, modelOf, RAW_TIP, CAL_TIP, sideHit, rawOf, quickProj, quickText, quickCell, QUICK_TIP, render: () => {} };
+    periodSplit, player, playerKeyOf, gameOf, statValues, dvpPos, dvpRank, rankClass, pickText, FOLLOWED, matchupCodes, NO_PRICE_BOOKS, legPricedFor, gameLegView, gamePickText, amerToProb, toast, emptyState, buildButton, statusTone, TODAY_SPORTS, MARKETS, etDateKey, etDay, gameWhen, ageTag, dayBucket, hitPair, modelOf, RAW_TIP, CAL_TIP, sideHit, rawOf, quickProj, quickText, quickCell, QUICK_TIP, render: () => {} };
 })();

@@ -123,17 +123,30 @@ function isPlayerProp(p) { return p && !GAME_MARKETS.has(p.stat); }
 
 function marketsFor(props) {
   const set = new Set();
-  for (const p of props) if (p.stat && isPlayerProp(p)) set.add(p.stat);
+  for (const p of props) if (p.stat && isPlayerProp(p) && !Lib.periodSplit(p.stat)) set.add(p.stat);   // quarter / half props get their own chip row
   const order = ["PTS", "REB", "AST", "PRA", "PR", "PA", "3PM", "FANTASY", "PASS_YDS", "RUSH_YDS", "REC_YDS", "RECEPTIONS"];
   const rest = [...set].filter((s) => !order.includes(s)).sort();
   return ["Popular", ...order.filter((s) => set.has(s)), ...rest];
 }
 
+// 1.8.6: one chip per period that has props today (unproven). Tapping one lists that period's best pick per player.
+function periodChips(props) {
+  const have = new Set(props.filter((p) => isPlayerProp(p)).map((p) => (Lib.periodSplit(p.stat) || {}).per).filter(Boolean));
+  const pers = ["1Q", "2Q", "3Q", "4Q", "1H", "2H"].filter((x) => have.has(x));
+  if (!pers.length) return "";
+  return `<div class="chips" aria-label="Quarter and half props (unproven)"><span class="sub" style="align-self:center">Qtr/half (unproven)</span>
+      ${pers.map((x) => `<button type="button" class="chip ${state.market === "PERIOD:" + x ? "on" : ""}" data-set-market="PERIOD:${x}">${x}</button>`).join("")}</div>`;
+}
+
 function playerCards(idx) {
   const props = (idx.props || []).filter((p) => p.sport === state.sport && isPlayerProp(p));
   const by = {};
+  const per = /^PERIOD:(.+)$/.exec(state.market || "");
   for (const p of props) {
-    if (state.market && state.market !== "Popular" && p.stat !== state.market) continue;
+    const sp = Lib.periodSplit(p.stat);
+    if (per) { if (!sp || sp.per !== per[1]) continue; }                          // quarter / half chip: that period only
+    else if (sp) continue;                                                        // every other market: full game only (period props are unproven)
+    else if (state.market && state.market !== "Popular" && p.stat !== state.market) continue;
     const k = Lib.playerKeyOf(p);
     const cur = by[k];
     if (!cur || Lib.bestScore(p) > Lib.bestScore(cur)) by[k] = p;
@@ -210,7 +223,7 @@ function cardHtml(p, feed) {
       <div class="card-line">
         <span class="arrow ${arrowCls}">${arrow}</span>
         <span class="card-num">${Lib.esc(Lib.fmt(view.line))}</span>
-        <span class="card-stat">${Lib.esc(Lib.statShort(p.stat))}</span>
+        <span class="card-stat">${Lib.esc(Lib.statShort(p.stat))}</span>${Lib.periodSplit(p.stat) ? ` <small class="inj" title="Full-game projection x a measured starter share; not backtested against the books">unproven</small>` : ""}
       </div>
       <div class="card-hit">${Lib.esc(Lib.sideLabel(side))} · hit <b class="${hitClass(gpView)}">${Lib.esc(Lib.pct(gpView, 0))}</b> guarded${l10 ? " · " + Lib.esc(l10) : ""}</div>
       ${scoutBits(p, view.line)}
@@ -247,6 +260,7 @@ function renderBoard() {
     ${tableView ? Bridge.boardTable(f, state.sport) : `<div class="chips" aria-label="Market">
       ${mk.slice(0, 12).map((m) => `<button type="button" class="chip ${state.market === m ? "on" : ""}" data-set-market="${Lib.esc(m)}">${m === "Popular" ? "Popular" : Lib.esc(Lib.statShort(m))}</button>`).join("")}
     </div>
+    ${periodChips(sportProps)}
     <p class="sub">${cards.length} players · each card is that player's best ${state.market === "Popular" ? "" : Lib.esc(Lib.statShort(state.market)) + " "}pick by score · prices only where real</p>
     ${cards.length ? `<div class="grid">${cards.slice(0, 80).map((p) => cardHtml(p, f)).join("")}</div>`
       : `<div class="empty"><b>${state.sport === "MLB" ? "MLB is out of season on this board" : "No picks in this market"}</b>data unavailable or nothing matches these filters.</div>`}`}`;

@@ -1,4 +1,4 @@
-/* Vendored unchanged from slump-desktop app/js/liveslips-core.js @ b1649d4 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
+/* Vendored unchanged from slump-desktop app/js/liveslips-core.js @ f12674a by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
 /* 1.8.4 Live slips: a read-only view of logged slips whose legs are still open today or whose games are
    in progress. Uses the same box-score grading (BoxGrade) on COPIES of the slips; it never stores the
    ledger, never changes final grading rules, and never writes to the tracker sheet.
@@ -86,7 +86,7 @@
     if (g && BG() && BG().isFinal(g)) {
       const st = graded.result === "hit" ? "cleared" : graded.result === "miss" ? "lost" : graded.result === "push" || graded.result === "void" ? "push" : "pending";
       const v = num(graded.actual);
-      return Object.assign(base, { state: st, value: v, pct: LS.pct(v, line, side, st), status: graded.result === "void" ? "Did not play" : st === "pending" ? `${detail || "Final"} · waiting` : detail || "Final" });
+      return Object.assign(base, { state: st, value: v, pct: LS.pct(v, line, side, st), status: graded.result === "void" ? "Did not play" : st === "pending" ? (graded.ungradable ? `${detail || "Final"} · no quarter/half box score (enter it in Tracker)` : `${detail || "Final"} · waiting`) : detail || "Final" });
     }
     if (g && g.state === "in") {
       let v = liveVal;

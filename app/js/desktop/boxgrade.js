@@ -1,4 +1,4 @@
-/* Vendored unchanged from slump-desktop app/js/boxgrade.js @ b1649d4 by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
+/* Vendored unchanged from slump-desktop app/js/boxgrade.js @ f12674a by tools/sync-desktop.sh. Edit the desktop copy, then re-sync. */
 /* Shared box-score grading for saved slips (desktop Tracker and phone Tracker).
    Pipeline day files first (data/box/{sport}/{date}.json.gz), then a public ESPN
    (or NBA.com) fallback. Game-line legs are left pending. Nothing is invented.
@@ -14,9 +14,12 @@
   B.num = num;
   B.PARTS = { PR: ["PTS", "REB"], PA: ["PTS", "AST"], RA: ["REB", "AST"], PRA: ["PTS", "REB", "AST"], STOCKS: ["STL", "BLK"], RUSH_REC_YDS: ["RUSH_YDS", "REC_YDS"], PASS_RUSH_YDS: ["PASS_YDS", "RUSH_YDS"] };
 
+  const PC = () => root.PeriodsCore || null;
+  B.isPeriodLeg = (leg) => !!(PC() && PC().isPeriod(leg && leg.stat));
   B.bagVal = function (bag, code) {
     if (!bag) return null;
     const c = String(code || "").toUpperCase();
+    if (PC() && PC().isPeriod(c)) return PC().valueFromBag(c, bag);   // quarter / half: only from period totals, never guessed
     if (c === "3PA") return num(bag["3PA"]) != null ? bag["3PA"] : num(bag.FG3A) != null ? bag.FG3A : null;
     if (c === "DD" || c === "TD") {
       const xs = ["PTS", "REB", "AST"].map((k) => bag[k]);
@@ -51,7 +54,14 @@
       away: g.away || (g.away_abbr) || null,
       players: (g.players || []).map(asPlayer).filter(Boolean),
       dnp: (g.dnp || []).map(asDnp).filter(Boolean),
+      periods: g.periods && typeof g.periods === "object" ? g.periods : {},
     }));
+    // 1.8.6: games may carry "periods" ({espn id: {PTS:[q1..q4,ot], REB, AST}}). Merge each player's period totals
+    // into his stats as flat PTS_1Q / PTS_1H ... keys so grading and live slips read them like any other stat.
+    for (const g of games) {
+      const per = g.periods || {};
+      for (const p of g.players) if (per[p.id] && PC()) p.stats = Object.assign({}, p.stats, PC().flat(per[p.id]));
+    }
     return {
       date: String(raw.date || "").slice(0, 10),
       sport: String(raw.sport || "").toUpperCase(),
@@ -136,7 +146,9 @@
         return Object.assign({}, leg, { actual: null, result: "void", gradedAt: new Date().toISOString(), source: "dnp", final: true, live: null, notes: [leg.notes, hit.player.reason || "DNP"].filter(Boolean).join(" · ") });
       }
       const g = B.gradeFromBag(leg, hit.player.stats, { source: "box" });
-      return g === leg ? leg : Object.assign(g, { final: true, live: null });
+      // A final game with no period split for this player: leave the leg pending and say why (never use the full-game box).
+      if (g === leg && B.isPeriodLeg(leg)) return Object.assign({}, leg, { ungradable: "No quarter/half box score for this player from ESPN. Enter the result yourself." });
+      return g === leg ? leg : Object.assign(g, { final: true, live: null, ungradable: undefined });
     }
     if (hit && hit.kind === "played" && hit.game && hit.game.state === "in") {
       const v = B.bagVal(hit.player.stats, leg.stat);

@@ -133,7 +133,10 @@ function fmt(v, d = 1) {
 function initials(name) {
   return String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 }
-function statShort(code) { return SHORT[code] || LONG[code] || humanize(code); }
+// 1.8.6 quarter / half props: PTS_1Q, PRA_1H ... shown as "1Q PTS" / "1H Pts+Reb+Ast".
+const PERIOD_RE = /^(.+)_(1Q|2Q|3Q|4Q|1H|2H)$/;
+function periodSplit(code) { const m = PERIOD_RE.exec(String(code || "")); return m ? { base: m[1], per: m[2] } : null; }
+function statShort(code) { const sp = periodSplit(code); return sp && !SHORT[code] ? `${sp.per} ${SHORT[sp.base] || LONG[sp.base] || humanize(sp.base)}` : SHORT[code] || LONG[code] || humanize(code); }
 function sideLabel(side) { return side === "over" ? "More" : side === "under" ? "Less" : text(side); }
 function hex(c) { return c ? (String(c).startsWith("#") ? c : `#${c}`) : "#1f1f1f"; }
 
@@ -292,13 +295,13 @@ function styleNorm(name) {
   s = s.replace(/[.'’`-]/g, "").trim().replace(/\s+(jr|sr|ii|iii|iv|v)$/, "");
   return s.replace(/\s+/g, " ").trim();
 }
-// Quarter / half props are paused: never show them even if a feed carries one.
+// Unrecognised quarter / half stat names stay hidden. Player quarter / half props with a known code (PTS_1Q ...) are shown (1.8.6, unproven).
 const PAUSED_RE = /(^|_)(Q[1-4]|[1-4]Q|1H|2H|H1|H2)(_|$)|QUARTER|HALF/i;
-function isPaused(p) { return PAUSED_RE.test(String((p && p.stat) || "")) || PAUSED_RE.test(String((p && p.stat_name) || "")); }
+function isPaused(p) { if (periodSplit(p && p.stat)) return false; return PAUSED_RE.test(String((p && p.stat) || "")) || PAUSED_RE.test(String((p && p.stat_name) || "")); }
 
 window.Lib = {
   GUARD_LO, GUARD_HI, ENABLED_SPORTS, ENABLED_APPS, SHORT,
   sportEnabled, appEnabled, filterFeed, text, esc, num, guard, pct, fmt, initials,
-  statShort, statLong, label, humanize, sideLabel, hex, etTime, etStamp, etDateKey, dayBucket, bestSide, bestScore,
+  statShort, statLong, periodSplit, label, humanize, sideLabel, hex, etTime, etStamp, etDateKey, dayBucket, bestSide, bestScore,
   playerKeyOf, pickText, statValues, statTitle, injuryLines, gameNotes, styleNorm, teamKey, isPaused, COMBOS, teamColor, hitLine, payoutTable, powerMult, gameLegView, flexExpected, signedNum, independentChance, redact,
 };
