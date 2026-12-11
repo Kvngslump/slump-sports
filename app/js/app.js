@@ -459,7 +459,7 @@ function renderSettings() {
     <div class="page-head"><h2>Settings</h2></div>
     <div class="settings-card">
       <h3>GitHub token</h3>
-      <p>The board lives on the private <kbd>${Feed.REPO}</kbd> <kbd>data</kbd> branch. Create a fine-grained token with <b>Contents: Read</b> only on that repo, paste it once, and it stays on this phone. It is never uploaded or written to this public app shell.</p>
+      <p>The board lives on the private <kbd>${Feed.REPO}</kbd> <kbd>data</kbd> branch. Create a fine-grained token with <b>Contents: Read and write</b> on that repo (read is enough for the board; write lets your slips sync across devices), paste it once, and it stays on this phone. It is never uploaded or written to this public app shell.</p>
       <div class="field" style="margin:0 0 12px">
         <label for="gh-token">${tok ? "Token saved on this device — paste a new one to replace it" : "Paste token"}</label>
         <input id="gh-token" type="password" autocomplete="off" spellcheck="false" placeholder="${tok ? "••••••••" : "github_pat_…"}" />
@@ -677,6 +677,7 @@ async function saveTokenAndLoad() {
   if (input) input.value = "";
   if (!Feed.hasToken()) { toast("Paste a token first."); return; }
   await loadRemoteFeed();
+  if (window.TrackerSync) window.TrackerSync.sync({ manual: true });
 }
 
 async function loadRemoteFeed() {

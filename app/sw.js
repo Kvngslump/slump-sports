@@ -1,6 +1,6 @@
 /* Offline shell only. Never cache the private board feed or a token. */
 "use strict";
-const SHELL = "slump-app-shell-v17";
+const SHELL = "slump-app-shell-v18";
 const ASSETS = [
   "./",
   "./index.html",
@@ -13,6 +13,8 @@ const ASSETS = [
   "./js/lab.js",
   "./js/views.js",
   "./js/tracker.js",
+  "./js/desktop/ledger-sync-core.js",
+  "./js/tracker-sync.js",
   "./js/gemini-client.js",
   "./js/ask.js",
   "./js/analysis.js",

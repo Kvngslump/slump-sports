@@ -10,7 +10,7 @@
   const ui = { tab: "slips", msg: "", open: new Set(), add: false };
 
   const load = () => { try { const x = JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(x) ? x.filter((s) => s && typeof s === "object" && Array.isArray(s.legs)) : []; } catch { return []; } };
-  const store = (xs) => { try { localStorage.setItem(KEY, JSON.stringify(xs)); return true; } catch { return false; } };
+  const store = (xs) => { try { if (window.TrackerSync) window.TrackerSync.store(xs); else localStorage.setItem(KEY, JSON.stringify(xs)); return true; } catch { return false; } };
   const upsert = (slip) => { const xs = load(); const i = xs.findIndex((x) => x.id === slip.id); if (i >= 0) xs[i] = slip; else xs.push(slip); store(xs); return slip; };
   const today = () => L.etDateKey(new Date());
 
@@ -219,20 +219,22 @@
     const sm = summary(slips);
     const feed = app.state.feed;
     const sheetRows = (feed && feed.tracker && feed.tracker.rows) || [];
-    return `<div class="page-head"><h2>Tracker</h2><span class="pill">on this phone</span></div>
-      <p class="page-sub">Slips you save live only on this phone. Legs grade from real box scores in the feed; spreads, totals and anything else stay pending until you mark them. Nothing is written to your Google sheet.</p>
+    return `<div class="page-head"><h2>Tracker</h2><span class="pill">synced across devices</span></div>
+      <p class="page-sub">Slips you save here also sync to your desktop app and other devices (needs the GitHub token with Contents: Read and write; saves wait here if you are offline). Legs grade from real box scores in the feed; spreads, totals and anything else stay pending until you mark them. Nothing is written to your Google sheet.</p>
       <div class="kv" style="grid-template-columns:repeat(3,1fr)">
         <div><span>Slips W-L-P</span><b>${sm.W}-${sm.L}-${sm.P}</b><small>${sm.open} open</small></div>
         <div><span>Net</span><b class="${sm.net > 0 ? "good" : sm.net < 0 ? "bad" : ""}">${money(sm.net)}</b><small>staked ${money(sm.staked)}</small></div>
         <div><span>ROI</span><b class="${sm.roi > 0 ? "good" : sm.roi < 0 ? "bad" : ""}">${sm.roi == null ? "—" : `${(sm.roi * 100).toFixed(1)}%`}</b><small>settled only</small></div>
         <div><span>Legs hit-miss</span><b>${sm.hit}-${sm.miss}</b><small>${sm.push} push · ${sm.pend} pending</small></div>
         <div><span>Leg hit rate</span><b>${sm.hit + sm.miss ? L.pct(sm.hit / (sm.hit + sm.miss), 0) : "—"}</b><small>pushes left out</small></div>
-        <div><span>Slips saved</span><b>${slips.length}</b><small>this phone</small></div>
+        <div><span>Slips saved</span><b>${slips.length}</b><small>all devices</small></div>
       </div>
       <div class="actions">
         <button type="button" class="primary" data-tk-grade>Grade now</button>
+        <button type="button" class="ghost" data-tk-sync>Sync now</button>
         <button type="button" class="ghost" data-go="slip">Build a slip</button>
       </div>
+      <p class="note" id="tk-sync" role="status">${L.esc(window.TrackerSync ? window.TrackerSync.label() : "")}</p>
       ${ui.msg ? `<p class="note" role="status">${L.esc(ui.msg)}</p>` : ""}
       ${slips.length ? slips.slice(0, 80).map(slipCard).join("") : `<div class="empty"><b>No slips saved yet</b>Build a slip and tap “Save to tracker”, or import your sheet history below.</div>`}
       <div class="settings-card" style="margin-top:14px">
@@ -252,6 +254,7 @@
 
   function onClick(t, app) {
     const d = t.dataset;
+    if ("tkSync" in d) { if (window.TrackerSync) window.TrackerSync.sync({ manual: true }); return true; }
     if (d.tkOpen) { ui.open.has(d.tkOpen) ? ui.open.delete(d.tkOpen) : ui.open.add(d.tkOpen); app.render(); return true; }
     if (d.tkRes) {
       const [id, j, r] = d.tkRes.split("|");
@@ -317,6 +320,6 @@
   }
 
   window.Tracker = { render, onClick, bind, saveFromSlip, load, store, settle, summary, gradeLeg, fromSheetRows, parseBackup, restore,
-    SEL: "[data-tk-open],[data-tk-res],[data-tk-del],[data-tk-grade],[data-tk-backup],[data-tk-import]" };
+    SEL: "[data-tk-open],[data-tk-res],[data-tk-del],[data-tk-grade],[data-tk-backup],[data-tk-import],[data-tk-sync]" };
   if (window.Views) Views.screens.tracker = { title: "Tracker", icon: "📒", sub: "Slips on this phone · W-L, ROI · backup and restore", render, bind };
 })();
