@@ -18,6 +18,8 @@ const state = {
   stake: typeof saved.stake === "number" && saved.stake > 0 ? saved.stake : 1,
   payEdit: false,
   slipType: saved.slipType === "flex" ? "flex" : "power",
+  promo: saved.promo === "cb5" || saved.promo === "custom" ? saved.promo : "off",
+  boost: typeof saved.boost === "string" ? saved.boost : "",
   playerKey: null,
   sheet: null,
   feed: null,
@@ -32,6 +34,7 @@ function persist() {
     localStorage.setItem(UI_KEY, JSON.stringify({
       sport: state.sport, book: state.book, market: state.market,
       slip: state.slip, slipPayout: state.slipPayout, stake: state.stake, slipType: state.slipType,
+      promo: state.promo, boost: state.boost,
     }));
   } catch { /* optional */ }
   try { localStorage.setItem(PAY_KEY, JSON.stringify(userPayouts)); } catch { /* optional */ }
@@ -227,6 +230,7 @@ function cardHtml(p, feed) {
       </div>
       <div class="card-hit">${Lib.esc(Lib.sideLabel(side))} · hit <b class="${hitClass(gpView)}">${Lib.esc(Lib.pct(gpView, 0))}</b> guarded${l10 ? " · " + Lib.esc(l10) : ""}</div>
       ${scoutBits(p, view.line)}
+      ${window.PhoneUp ? PhoneUp.nflCardLine(feed, p) : ""}
     </div>
     <div class="card-foot">
       <span class="${side === "over" ? "on" : ""}">↑ More</span>
@@ -249,6 +253,7 @@ function renderBoard() {
     <div class="chips" role="tablist" aria-label="Sport">
       ${sports.map((s) => `<button type="button" class="chip ${state.sport === s ? "on" : ""}" data-set-sport="${s}" aria-pressed="${state.sport === s}">${s}</button>`).join("")}
     </div>
+    ${window.PhoneUp ? PhoneUp.boardBanner(f, state.sport) : ""}
     <div class="filters-row">
       <input class="search" id="board-search" type="search" placeholder="Search a player" value="${Lib.esc(state.search)}" />
       <button type="button" class="ghost" data-tbl-open="1" style="flex:0 0 auto;min-width:44px">Filters</button>
@@ -335,12 +340,14 @@ function renderPlayer() {
       ${why ? `<p class="prop-why">${Lib.esc(why)}</p>` : ""}
       ${p.sport === "NBA" && !["SPREAD", "GAME_TOTAL", "TEAM_TOTAL"].includes(p.stat) ? `<button type="button" class="ghost lab-link" data-open-lab="${Lib.esc(p.id)}">🔬 Open in Prop Lab · graph & shot chart</button>` : ""}
       ${window.Ask ? `<button type="button" class="ghost lab-link" data-ask-prop="${Lib.esc(p.id)}|${best}">💬 Ask about this prop</button>` : ""}
+      <button type="button" class="ghost lab-link" data-grok-copy="prop" data-grok-id="${Lib.esc(p.id)}" data-grok-side="${Lib.esc(best)}">Copy for Grok Bot</button>
     </article>`;
   }).join("");
   const mainStat = (props[0] && props[0].stat) || "PTS";
   return `${topbar("Player", { back: true })}
     <div class="page-head"><h2>${Lib.esc(name)} ${pos ? `<small style="color:var(--muted);font-size:14px">${Lib.esc(pos)}</small>` : ""}</h2></div>
     <p class="page-sub">${Lib.esc(vs)}${when ? " · " + Lib.esc(when) : ""}${inj ? " · " + Lib.esc(inj) : ""} · tap More/Less to add or remove a slip leg. Chances are guarded 5–85%. Model unproven.</p>
+    ${p0 && window.PhoneUp ? PhoneUp.nflPanel(f, p0) : ""}
     ${propsHtml || `<div class="empty"><b>No props</b>data unavailable for this player on today's board.</div>`}
     <h3 class="page-sub" style="font-size:14px;color:var(--text);font-weight:800">Recent games</h3>
     ${recentLog(pl, mainStat)}`;
@@ -408,45 +415,67 @@ function payoutEditorHtml(book) {
 
 // 1.8.7: what the slip pays. A multiplier ("6", "6x") or American odds ("-110", "+250"; several multiply for a parlay).
 function parsePays(text) {
-  const t = String(text == null ? "" : text).trim().toLowerCase();
-  if (!t) return null;
-  const toks = t.split(/[\s,;/]+/).filter(Boolean);
-  if (toks.every((x) => /^[+-]\d+(?:\.\d+)?$/.test(x))) {
-    let m = 1;
-    for (const x of toks) { const v = +x; if (v >= 100) m *= 1 + v / 100; else if (v <= -100) m *= 1 + 100 / Math.abs(v); else return null; }
-    return Math.round(m * 10000) / 10000;
-  }
-  const mt = /^@?\s*(\d+(?:\.\d+)?)\s*x?$/.exec(t);
-  return mt && +mt[1] > 0 ? +mt[1] : null;
+  if (window.PhoneUp) return window.PhoneUp.parsePays(text).mult;
+  return null;
 }
 // The multiplier the Slip Builder shows: typed first, else the book's table for this many legs.
 function slipMultNow() {
-  const n = slipLegs().length;
+  const legs = slipLegs();
+  const n = legs.length;
   const table = Lib.payoutTable(state.feed, state.book, userPayouts);
-  const typed = parsePays(state.slipPayout);
   const flexPays = state.slipType === "flex" && table && table.flex ? table.flex[String(n)] : null;
   const fromTable = state.slipType === "flex" ? (flexPays ? Lib.num(flexPays[String(n)]) : null) : Lib.powerMult(table, n);
-  return { typed, fromTable, mult: typed != null ? typed : fromTable };
+  const typed = parsePays(state.slipPayout);
+  if (window.PhoneUp) {
+    const eff = PhoneUp.effectiveMult(state.slipPayout, state.promo, legs, state.boost, fromTable);
+    return { typed, fromTable, mult: eff.mult, note: eff.note, source: eff.source };
+  }
+  return { typed, fromTable, mult: typed != null ? typed : fromTable, note: "", source: typed != null ? "typed" : "table" };
+}
+function evHelperHtml(legs, info) {
+  if (!window.PhoneUp) return "";
+  const m = PhoneUp.helperModel(state, legs, info.fromTable);
+  const ev = m.ev;
+  const evTxt = ev.ev == null ? "—" : `${ev.ev >= 0 ? "+" : ""}${(ev.ev * 100).toFixed(1)}%`;
+  const edgeTxt = ev.edge == null ? "—" : `${ev.edge >= 0 ? "+" : ""}${(ev.edge * 100).toFixed(1)} pts`;
+  const outside = m.chance && m.chance.outside;
+  const chips = [["off", "Off"], ["cb5", "Chalkboard 5× NBA"], ["custom", "Custom boost"]];
+  return `<section class="settings-card ev-help">
+    <h3>Promo & straight-bet EV</h3>
+    <p>${state.book === "Onyx Odds" && legs.length === 1 ? "Onyx Odds straight bet: type American odds (−110, +150) in the payout box. " : ""}Chalkboard 5× applies only when every leg is NBA. A payout you type is used instead of the promo.</p>
+    <div class="chips" aria-label="Promo">${chips.map(([id, label]) => `<button type="button" class="chip ${(state.promo || "off") === id ? "on" : ""}" data-set-promo="${id}">${label}</button>`).join("")}</div>
+    ${state.promo === "custom" ? `<div class="field"><label for="slip-boost">Boost multiplier or odds</label><input id="slip-boost" value="${Lib.esc(state.boost || "")}" placeholder="5x or +150"></div>` : ""}
+    ${m.promo.note && state.promo !== "off" ? `<p class="note" style="margin:0 0 8px">${Lib.esc(m.promo.note)}</p>` : ""}
+    <div class="kv">
+      <div><span>Break-even</span><b id="slip-be-now">${Lib.esc(Lib.pct(ev.breakeven, 1))}</b></div>
+      <div><span>Win chance</span><b id="slip-wc-now">${Lib.esc(Lib.pct(ev.chance, 1))}</b><small id="slip-wc-note">${outside ? "guarded 5–85% · unproven" : "unproven"}</small></div>
+      <div><span>EV / edge</span><b id="slip-edge-now" class="${ev.ev == null ? "" : ev.ev >= 0 ? "good" : "bad"}">${Lib.esc(evTxt)}</b><small>${Lib.esc(edgeTxt)}</small></div>
+    </div>
+    ${m.checks.map((c) => `<p class="note" style="margin:6px 0 0">${Lib.esc(c)}</p>`).join("")}
+    <p class="note" style="margin:6px 0 0">Models are unproven and have not beaten the market. Each leg is held to 5–85% before the chance and EV.</p>
+  </section>`;
 }
 
 function renderSlip() {
   const legs = slipLegs();
   const table = Lib.payoutTable(state.feed, state.book, userPayouts);
   const n = legs.length;
-  const typed = parsePays(state.slipPayout);
+  const info = slipMultNow();
+  const typed = info.typed;
+  const fromTable = info.fromTable;
+  const mult = info.mult;
   const flexMode = state.slipType === "flex";
   const flexPays = table && table.flex ? table.flex[String(n)] : null;
-  const fromTable = flexMode ? (flexPays ? Lib.num(flexPays[String(n)]) : null) : Lib.powerMult(table, n);
-  const mult = typed != null ? typed : fromTable;
   const hasGame = legs.some((l) => l.gl);
   const chance = hasGame ? null : Lib.independentChance(legs.map((l) => ({ prob: l.prob })));
   let ev = null;
   if (chance != null && mult != null) {
-    if (flexMode && flexPays && typed == null) { const ex = Lib.flexExpected(legs.map((l) => l.prob), flexPays); ev = ex == null ? null : ex - 1; }
+    if (flexMode && flexPays && typed == null && info.source === "table") { const ex = Lib.flexExpected(legs.map((l) => l.prob), flexPays); ev = ex == null ? null : ex - 1; }
     else ev = chance * mult - 1;
   }
   const evTxt = ev == null ? "—" : `${ev >= 0 ? "+" : ""}${(ev * 100).toFixed(0)}%`;
   const feedless = ["Onyx Odds", "Chalkboard", "Kalshi"].includes(state.book);
+  const payNote = mult == null ? "— (type the multiplier or odds)" : "$" + (state.stake * mult).toFixed(2) + " ($" + Number(state.stake).toFixed(2) + " × " + fmtMult(mult) + (typed == null ? (info.note ? " · " + info.note : ", estimated") : "") + ")";
   return `${topbar("Slip")}
     <p class="disclaimer">Type the multiplier your app shows. Payouts are never invented. Combined chance assumes independent legs and is unproven. Analysis only — nothing is placed.</p>
     <div class="page-head"><h2>Slip Builder</h2></div>
@@ -470,10 +499,11 @@ function renderSlip() {
     <div class="summary">
       <div class="row"><span>Legs</span><b>${n}</b></div>
       <div class="row"><span>All-hit chance (if independent, guarded)</span><b>${Lib.esc(Lib.pct(chance, 1))}</b></div>
-      <div class="row"><span>Multiplier used</span><b>${mult == null ? "—" : Lib.esc(fmtMult(mult))}</b></div>
-      <div class="row"><span>Payout if every leg hits</span><b>${mult == null ? "— (type the multiplier or odds)" : "$" + (state.stake * mult).toFixed(2) + " ($" + Number(state.stake).toFixed(2) + " × " + Lib.esc(fmtMult(mult)) + (typed == null ? ", estimated from the table · type over it" : "") + ")"}</b></div>
-      <div class="row"><span>EV if that payout is real</span><b class="${ev == null ? "" : ev >= 0 ? "good" : "bad"}">${Lib.esc(evTxt)}</b></div>
+      <div class="row"><span>Multiplier used</span><b id="slip-mult-now">${mult == null ? "—" : Lib.esc(fmtMult(mult))}</b></div>
+      <div class="row"><span>Payout if every leg hits</span><b id="slip-pay-now">${Lib.esc(payNote)}</b></div>
+      <div class="row"><span>EV if that payout is real</span><b id="slip-ev-now" class="${ev == null ? "" : ev >= 0 ? "good" : "bad"}">${Lib.esc(evTxt)}</b></div>
     </div>
+    ${evHelperHtml(legs, info)}
     ${hasGame ? `<p class="note">A game-line leg has no chance in this summary, so the all-hit chance and EV show “—”. The multiplier is only what you typed.</p>` : ""}
     <div class="slip-save">
       <div class="seg" role="group" aria-label="Slip type">${["power", "flex"].map((t) => `<button type="button" class="chip ${state.slipType === t ? "on" : ""}" data-slip-type="${t}">${t === "power" ? "Power" : "Flex"}</button>`).join("")}</div>
@@ -483,9 +513,9 @@ function renderSlip() {
       <button type="button" class="primary" data-save-slip ${n ? "" : "disabled"}>Save to tracker</button>
       <button type="button" class="ghost" data-clear-slip ${n ? "" : "disabled"}>Clear</button>
     </div>
-    <div class="actions" style="padding-top:0"><button type="button" class="ghost" data-pay-edit>${userPayouts[state.book] ? "Edit my payout table" : "Type a payout table"}</button></div>
+    <div class="actions" style="padding-top:0"><button type="button" class="ghost" data-pay-edit>${userPayouts[state.book] ? "Edit my payout table" : "Type a payout table"}</button><button type="button" class="ghost" data-grok-copy="slip">Copy for Grok Bot</button></div>
     ${state.payEdit ? payoutEditorHtml(state.book) : ""}
-    <p class="note">Saving keeps the slip on this phone only (Tracker). It does not place anything or touch your sheet.</p>
+    <p class="note">Saving keeps the slip in the tracker on this phone, and it syncs across devices when the token can write. It does not place anything or touch your sheet.</p>
     <p class="note">${table && table.note ? Lib.esc(table.note) + " " : ""}${table && table.user ? "Using the table you typed. " : ""}${feedless && !table ? `${Lib.esc(state.book)} has no payout table in the feed — type what the app shows, or type a table above.` : ""}</p>`;
 }
 function fmtMult(v) { return `${v}×`; }
@@ -608,8 +638,44 @@ function render() {
   }
   const pay = document.getElementById("slip-payout");
   if (pay) {
+    pay.addEventListener("input", (e) => { state.slipPayout = e.target.value; paintSlipMath(); });
     pay.addEventListener("change", (e) => { state.slipPayout = e.target.value.trim(); persist(); render(); });
     pay.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.target.blur(); } });
+  }
+  const boost = document.getElementById("slip-boost");
+  if (boost) {
+    boost.addEventListener("input", (e) => { state.boost = e.target.value; paintSlipMath(); });
+    boost.addEventListener("change", (e) => { state.boost = e.target.value.trim(); persist(); render(); });
+  }
+}
+
+function paintSlipMath() {
+  persist();
+  const info = slipMultNow();
+  const multEl = document.getElementById("slip-mult-now");
+  const payEl = document.getElementById("slip-pay-now");
+  const evEl = document.getElementById("slip-ev-now");
+  if (multEl) multEl.textContent = info.mult == null ? "—" : fmtMult(info.mult);
+  if (payEl) {
+    payEl.textContent = info.mult == null ? "— (type the multiplier or odds)" : "$" + (state.stake * info.mult).toFixed(2) + " ($" + Number(state.stake).toFixed(2) + " × " + fmtMult(info.mult) + (info.typed == null && info.note ? " · " + info.note : "") + ")";
+  }
+  if (evEl && window.PhoneUp) {
+    const legs = slipLegs();
+    const hasGame = legs.some((l) => l.gl);
+    const ch = hasGame ? null : PhoneUp.combinedChance(legs);
+    const rep = PhoneUp.edgeReport(ch || { guarded: null }, info.mult);
+    evEl.textContent = rep.ev == null ? "—" : `${rep.ev >= 0 ? "+" : ""}${(rep.ev * 100).toFixed(0)}%`;
+    evEl.className = rep.ev == null ? "" : rep.ev >= 0 ? "good" : "bad";
+  }
+  const be = document.getElementById("slip-be-now");
+  if (be && window.PhoneUp) {
+    const legs = slipLegs();
+    const m = PhoneUp.helperModel(state, legs, info.fromTable);
+    be.textContent = Lib.pct(m.ev.breakeven, 1);
+    const wc = document.getElementById("slip-wc-now");
+    const ee = document.getElementById("slip-edge-now");
+    if (wc) wc.textContent = Lib.pct(m.ev.chance, 1);
+    if (ee) ee.textContent = m.ev.ev == null ? "—" : `${m.ev.ev >= 0 ? "+" : ""}${(m.ev.ev * 100).toFixed(1)}%`;
   }
 }
 
@@ -652,6 +718,21 @@ function toggleGl(spec) {
 }
 
 function onClick(e) {
+  const gc = e.target.closest("[data-grok-copy]");
+  if (gc && window.PhoneUp) {
+    const kind = gc.dataset.grokCopy || "";
+    let text = "";
+    if (kind === "slip") text = PhoneUp.slipSnippet(state, slipLegs(), slipMultNow().mult, state.stake);
+    else if (kind === "ask" && window.Ask) text = PhoneUp.askSnippet(Ask.ui);
+    else if (kind === "game") text = PhoneUp.gameSnippet(state.feed, gameById(gc.dataset.grokId));
+    else if (kind === "prop") {
+      const p = (state.feed && state.feed.props || []).find((x) => x.id === gc.dataset.grokId);
+      text = PhoneUp.propSnippet(state.feed, p, gc.dataset.grokSide);
+    }
+    if (!text) { toast("Nothing to copy yet."); return; }
+    PhoneUp.copyText(text).then((ok) => toast(ok ? "Copied for Grok Bot. Paste it into the chat." : "Couldn't copy. Try again."));
+    return;
+  }
   const lt = e.target.closest("[data-lab-tab],[data-lab-side],[data-lab-sz],[data-lab-win],[data-lab-mate]");
   if (lt && window.Lab && Lab.onClick(lt, App)) return;
   const tl = window.Tools && e.target.closest(Tools.SEL);
@@ -662,7 +743,7 @@ function onClick(e) {
   if (tt && Tracker.onClick(tt, App)) return;
   const vt = window.Views && e.target.closest(Views.SEL);
   if (vt && Views.onClick(vt, App)) return;
-  const t = e.target.closest("[data-open-lab],[data-open-player],[data-go],[data-set-sport],[data-set-market],[data-set-book],[data-toggle-leg],[data-open-sheet],[data-close-sheet],[data-board-view],[data-save-token],[data-clear-token],[data-refresh-feed],[data-clear-slip],[data-save-slip],[data-slip-type],[data-toggle-gl],[data-pay-edit],[data-pay-save],[data-pay-clear],[data-pay-close]");
+  const t = e.target.closest("[data-open-lab],[data-open-player],[data-go],[data-set-sport],[data-set-market],[data-set-book],[data-set-promo],[data-toggle-leg],[data-open-sheet],[data-close-sheet],[data-board-view],[data-save-token],[data-clear-token],[data-refresh-feed],[data-clear-slip],[data-save-slip],[data-slip-type],[data-toggle-gl],[data-pay-edit],[data-pay-save],[data-pay-clear],[data-pay-close]");
   if (!t) return;
   if (t.dataset.openLab) { location.hash = `#/lab/${encodeURIComponent(t.dataset.openLab)}`; return; }
   if (t.dataset.openPlayer) { go("player", t.dataset.openPlayer); return; }
@@ -695,6 +776,7 @@ function onClick(e) {
     render(); return;
   }
   if (t.dataset.slipType) { state.slipType = t.dataset.slipType; persist(); render(); return; }
+  if (t.dataset.setPromo) { state.promo = t.dataset.setPromo; persist(); render(); return; }
   if (t.dataset.saveSlip != null) {
     if (!window.Tracker) return;
     const saved = Tracker.saveFromSlip(App, { type: state.slipType, stake: state.stake, mult: slipMultNow().mult });

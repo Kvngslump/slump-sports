@@ -110,6 +110,7 @@
       </div>
       <div class="gm-model">Game model: ${model}</div>
       ${open ? `<div class="game-more">
+        <div class="actions" style="padding:0 0 8px"><button type="button" class="ghost" data-grok-copy="game" data-grok-id="${L.esc(g.id)}">Copy for Grok Bot</button></div>
         ${o.sources ? `<p class="note" style="margin:0 0 8px">Odds: ${L.esc(L.text(o.sources))}${o.close ? " · closing" : ""}</p>` : ""}
         ${g.model_ok && pr && Object.keys(pr).length ? `<div class="kv kv3">
           <div><span>${L.esc((t.home || {}).abbr || "Home")} cover</span><b class="${cls(pr.home_cover)}">${L.esc(L.pct(L.guard(pr.home_cover), 0))}</b></div>

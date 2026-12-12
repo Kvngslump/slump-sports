@@ -7,7 +7,7 @@
   const KEY = "slump.ledger";
   const TYPES = ["power", "flex", "single"];
   const r2 = (v) => Math.round(v * 100) / 100;
-  const ui = { tab: "slips", msg: "", open: new Set(), add: false };
+  const ui = { tab: "slips", msg: "", open: new Set(), add: false, log: { stake: "", odds: "", pay: "", desc: "" } };
 
   const load = () => { try { const x = JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(x) ? x.filter((s) => s && typeof s === "object" && Array.isArray(s.legs)) : []; } catch { return []; } };
   const store = (xs) => { try { if (window.TrackerSync) window.TrackerSync.store(xs); else localStorage.setItem(KEY, JSON.stringify(xs)); return true; } catch { return false; } };
@@ -206,6 +206,11 @@
           <div class="tk-res">${["hit", "miss", "push"].map((r) => `<button type="button" class="chip ${l.result === r ? "on" : ""}" data-tk-res="${L.esc(s.id)}|${j}|${r}">${RES[r][0]}</button>`).join("")}</div>
         </div>`).join("")}
         <div class="field" style="margin:10px 0">
+          <label for="tk-odds-${i}">Odds or multiplier (potential payout updates; you can still type the actual payout below)</label>
+          <input id="tk-odds-${i}" data-tk-odds="${L.esc(s.id)}" value="${L.esc(s.oddsText || (L.num(s.mult) != null ? s.mult : ""))}" placeholder="-110, +150, 3x, 5x">
+          <p class="note" data-tk-odds-out="${L.esc(s.id)}" style="margin:6px 0 0">${window.PhoneUp ? L.esc(window.PhoneUp.payoutLine(window.PhoneUp.payoutPreview(s.stake, s.oddsText || (L.num(s.mult) != null ? String(s.mult) : ""), ""), s.stake)) : ""}</p>
+        </div>
+        <div class="field" style="margin:10px 0">
           <label for="tk-pay-${i}">${st.status === "needs payout" ? "Type what the app actually paid back ($)" : "Actual payout ($), only if the app paid something different"}</label>
           <input id="tk-pay-${i}" inputmode="decimal" data-tk-pay="${L.esc(s.id)}" value="${L.num(s.payout) != null ? L.esc(s.payout) : ""}" placeholder="${st.returned != null ? st.returned : "e.g. 0 or 12.50"}">
         </div>
@@ -229,6 +234,7 @@
         <div><span>Leg hit rate</span><b>${sm.hit + sm.miss ? L.pct(sm.hit / (sm.hit + sm.miss), 0) : "—"}</b><small>pushes left out</small></div>
         <div><span>Slips saved</span><b>${slips.length}</b><small>all devices</small></div>
       </div>
+      ${logForm()}
       <div class="actions">
         <button type="button" class="primary" data-tk-grade>Grade now</button>
         <button type="button" class="ghost" data-tk-sync>Sync now</button>
@@ -252,6 +258,20 @@
       </div>`;
   }
 
+  function logForm() {
+    const f = ui.log;
+    const prev = window.PhoneUp ? window.PhoneUp.payoutLine(window.PhoneUp.payoutPreview(f.stake, f.odds, f.pay), f.stake) : "";
+    return `<div class="settings-card">
+      <h3>Log a bet</h3>
+      <p>Stake plus American odds (−110, +150) or a multiplier (3x, 5x). Potential payout fills in, and you can type over it. The slip stays pending until you grade it or enter the actual payout.</p>
+      <div class="field"><label for="tk-log-stake">Stake ($)</label><input id="tk-log-stake" inputmode="decimal" data-tk-log-field="stake" value="${L.esc(f.stake)}" placeholder="10"></div>
+      <div class="field"><label for="tk-log-odds">Odds or multiplier</label><input id="tk-log-odds" data-tk-log-field="odds" value="${L.esc(f.odds)}" placeholder="-110, +150, 3x, 5x"></div>
+      <p class="note" id="tk-log-preview" style="margin:0 0 8px">${L.esc(prev)}</p>
+      <div class="field"><label for="tk-log-pay">Potential payout ($) — optional override</label><input id="tk-log-pay" inputmode="decimal" data-tk-log-field="pay" value="${L.esc(f.pay)}" placeholder="blank uses the calculation"></div>
+      <div class="field"><label for="tk-log-desc">What it is</label><input id="tk-log-desc" data-tk-log-field="desc" value="${L.esc(f.desc || "")}" placeholder="Tatum over 27.5 points"></div>
+      <div class="actions" style="padding:0"><button type="button" class="primary" data-tk-log>Save bet</button></div>
+    </div>`;
+  }
   function onClick(t, app) {
     const d = t.dataset;
     if ("tkSync" in d) { if (window.TrackerSync) window.TrackerSync.sync({ manual: true }); return true; }
@@ -264,6 +284,22 @@
     }
     if (d.tkDel) { if (confirm("Remove this slip from the phone tracker?")) { store(load().filter((x) => x.id !== d.tkDel)); ui.msg = "Slip removed."; } app.render(); return true; }
     if ("tkGrade" in d) { const n = gradeAll(app.state.feed); ui.msg = n ? `Graded ${n} leg(s) from box scores.` : "Nothing new to grade yet — box scores for pending legs aren't in the feed."; app.render(); return true; }
+    if ("tkLog" in d) {
+      const f = ui.log;
+      const prev = window.PhoneUp ? window.PhoneUp.payoutPreview(f.stake, f.odds, f.pay) : { payout: null, note: "Payout math failed to load." };
+      if (prev.payout == null) { ui.msg = prev.note || "Type a stake and odds or a multiplier."; app.render(); return true; }
+      const desc = String(f.desc || "").trim() || "Logged bet";
+      const slip = newSlip({ app: app.state.book, type: "single", stake: f.stake, mult: prev.mult, legs: [{
+        sport: app.state.sport || "NBA", pk: "", player: desc, stat: "NOTE", line: null, side: "over", date: today(),
+        est: null, score: null, reason: "", notes: f.odds ? `odds ${f.odds}` : "", actual: null, result: "pending", close: null,
+      }], source: "phone log" });
+      slip.oddsText = f.odds;
+      upsert(slip);
+      ui.msg = `Saved ${slip.id}. Potential payout $${prev.payout.toFixed(2)}${prev.how === "edited" ? " (your number)" : ""}.`;
+      ui.log = { stake: "", odds: "", pay: "", desc: "" };
+      app.render();
+      return true;
+    }
     if ("tkBackup" in d) { backup().then((m) => { ui.msg = m; app.render(); }); return true; }
     if ("tkImport" in d) {
       const rows = (app.state.feed && app.state.feed.tracker && app.state.feed.tracker.rows) || [];
@@ -280,6 +316,29 @@
       if (s) { s.payout = v === "" ? null : (L.num(+v) != null && +v >= 0 ? +v : s.payout); store(xs); }
       app.render();
     }));
+    document.querySelectorAll("[data-tk-log-field]").forEach((el) => el.addEventListener("input", () => {
+      ui.log[el.dataset.tkLogField] = el.value;
+      const prev = document.getElementById("tk-log-preview");
+      if (prev && window.PhoneUp) prev.textContent = window.PhoneUp.payoutLine(window.PhoneUp.payoutPreview(ui.log.stake, ui.log.odds, ui.log.pay), ui.log.stake);
+    }));
+    document.querySelectorAll("[data-tk-odds]").forEach((el) => {
+      const paint = () => {
+        const out = [...document.querySelectorAll("[data-tk-odds-out]")].find((n) => n.getAttribute("data-tk-odds-out") === el.dataset.tkOdds);
+        const s = load().find((x) => x.id === el.dataset.tkOdds);
+        if (out && s && window.PhoneUp) out.textContent = window.PhoneUp.payoutLine(window.PhoneUp.payoutPreview(s.stake, el.value, ""), s.stake);
+      };
+      el.addEventListener("input", paint);
+      el.addEventListener("change", () => {
+        const xs = load(); const s = xs.find((x) => x.id === el.dataset.tkOdds);
+        if (!s || !window.PhoneUp) return;
+        const prev = window.PhoneUp.payoutPreview(s.stake, el.value, "");
+        s.oddsText = el.value;
+        if (prev.mult != null) s.mult = prev.mult;
+        store(xs);
+        ui.msg = prev.payout == null ? prev.note : `Potential payout $${prev.payout.toFixed(2)}. Actual payout is unchanged.`;
+        app.render();
+      });
+    });
     document.querySelectorAll("[data-tk-restore]").forEach((el) => el.addEventListener("change", async (e) => {
       const f = e.target.files && e.target.files[0];
       if (!f) return;
@@ -320,6 +379,6 @@
   }
 
   window.Tracker = { render, onClick, bind, saveFromSlip, load, store, settle, summary, gradeLeg, fromSheetRows, parseBackup, restore,
-    SEL: "[data-tk-open],[data-tk-res],[data-tk-del],[data-tk-grade],[data-tk-backup],[data-tk-import],[data-tk-sync]" };
+    SEL: "[data-tk-open],[data-tk-res],[data-tk-del],[data-tk-grade],[data-tk-backup],[data-tk-import],[data-tk-sync],[data-tk-log]" };
   if (window.Views) Views.screens.tracker = { title: "Tracker", icon: "📒", sub: "Slips on this phone · W-L, ROI · backup and restore", render, bind };
 })();

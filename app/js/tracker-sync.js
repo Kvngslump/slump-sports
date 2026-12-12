@@ -17,6 +17,8 @@
     setTimer: (f, ms) => setTimeout(f, ms), clearTimer: (t) => clearTimeout(t),
     onStatus: paint,
     onChange: () => { if (window.SlumpApp && window.SlumpApp.render) window.SlumpApp.render(); },
+    readSettings: () => (window.PhoneUp ? window.PhoneUp.storedSettings() : null),
+    writeSettings: (bank, notes) => { if (window.PhoneUp) window.PhoneUp.applySettings(bank, notes); },
     onOnline: (cb) => window.addEventListener("online", cb),
     onVisible: (cb) => document.addEventListener("visibilitychange", () => { if (!document.hidden) cb(); }),
   });
