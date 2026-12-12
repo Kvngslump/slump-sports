@@ -101,18 +101,66 @@
     const lines = L.injuryLines(feed(app), g);
     return { title: `Injuries · ${g.game}`, text: lines && lines.length ? lines : ["Injury report: data unavailable."] };
   }
+  function matchSuggest(q) {
+    const t = String(q || "").toLowerCase();
+    if (/^break down /.test(t)) return null;
+    if (/best edges?|plus[ -]?ev|highest ev/.test(t)) return "best-edges";
+    if (/safest|2[ -]?pick|two[ -]?pick/.test(t)) return "safest-2";
+    if (/\binjur/.test(t) || /who.?s out|ruled out|who benefits/.test(t)) return "injuries";
+    return null;
+  }
+  function findGameInQuestion(app, q) {
+    const t = String(q || "").toLowerCase();
+    if (t.length < 3) return null;
+    return games(app).find((g) => t.includes(String(g.game || "").toLowerCase()) || t.includes(`${g.away} @ ${g.home}`.toLowerCase())) || null;
+  }
+  function topPlays(app) {
+    const rows = [];
+    for (const p of feed(app).props || []) {
+      if (L.periodSplit(p.stat) || GAME_MARKETS.includes(p.stat)) continue;
+      const side = L.bestSide(p);
+      const s = side && p.sides && p.sides[side];
+      if (!s || L.num(s.prob) == null) continue;
+      rows.push({ p, side, s, score: s.score || 0, chance: L.guard(s.prob) });
+    }
+    rows.sort((a, b) => b.score - a.score || (b.chance || 0) - (a.chance || 0));
+    return rows;
+  }
+  function boardBrief(app) {
+    const plays = topPlays(app).slice(0, 6);
+    const text = plays.length
+      ? ["No single prop matched. Highest-scored plays on today's board (each chance guarded 5–85%, model unproven):"]
+      : ["No props with a model chance on today's board."];
+    return { title: "Tonight's board", text, rows: plays.map((x) => `${x.p.player} ${sideWord(x.side)} ${L.fmt(x.p.line)} ${L.statShort(x.p.stat)} · ${L.pct(x.chance, 0)} · score ${x.s.score ?? "—"} · ${x.p.game || x.p.sport}`) };
+  }
+  function boardSummary(app) {
+    const plays = topPlays(app).slice(0, 15).map((x) => ({
+      player: x.p.player, team: x.p.team, opponent: x.p.opp, game: x.p.game, sport: x.p.sport,
+      market: L.statTitle(x.p), line: x.p.line, side: sideWord(x.side), chance_guarded: x.chance,
+      score_0_100: x.s.score ?? null, grade: x.s.grade || null, projection: L.num(x.p.mean),
+      ev_display: priced(x.p, x.s, app.state.book) && L.num(x.s.ev) != null ? `${x.s.ev >= 0 ? "+" : ""}${(x.s.ev * 100).toFixed(1)}%` : "—",
+    }));
+    const gs = games(app).slice(0, 20).map((g) => ({ matchup: `${g.away} @ ${g.home}`, sport: g.sport, start: g.start || null,
+      spread_home: g.odds ? L.num(g.odds.spread_home) : null, total: g.odds ? L.num(g.odds.total) : null }));
+    return { kind: "board_summary", board_date: feed(app).board_date || null, book_default: app.state.book, books_allowed: L.ENABLED_APPS.slice(),
+      note: "No single prop or game was picked. These are the app's highest-scored plays and tonight's games. Chances are guarded 5-85%. Models are unproven.",
+      numbers_table_shown_to_user: [], top_plays_by_app_score: plays, games_tonight: gs, model: MODEL };
+  }
   function findProp(app, q) {
     const t = String(q || "").toLowerCase();
     if (t.length < 4) return null;
     let best = null;
     for (const p of feed(app).props || []) {
       if (GAME_MARKETS.includes(p.stat) || !p.player) continue;
-      const name = p.player.toLowerCase(), last = name.split(" ").slice(-1)[0];
-      const hit = t.includes(name) ? 2 : last.length > 3 && new RegExp(`\\b${last.replace(/[^a-z]/g, "")}\\b`).test(t) ? 1 : 0;
-      if (!hit) continue;
-      const statHit = new RegExp(`\\b(${[p.stat, L.statTitle(p), L.statShort(p.stat)].filter(Boolean).map((x) => String(x).toLowerCase().replace(/[^a-z0-9 ]/g, "")).join("|")})\\b`).test(t) ? 1 : 0;
-      const sc = hit * 10 + statHit * 3 + (L.bestScore(p) || 0) / 100;
-      if (!best || sc > best.sc) best = { p, sc };
+      try {
+        const name = p.player.toLowerCase(), last = name.split(" ").slice(-1)[0];
+        const hit = t.includes(name) ? 2 : last.length > 3 && new RegExp(`\\b${last.replace(/[^a-z]/g, "")}\\b`).test(t) ? 1 : 0;
+        if (!hit) continue;
+        const bits = [p.stat, L.statTitle(p), L.statShort(p.stat)].filter(Boolean).map((x) => String(x).toLowerCase().replace(/[^a-z0-9 ]/g, "")).filter(Boolean);
+        const statHit = bits.length && new RegExp(`\\b(${bits.join("|")})\\b`).test(t) ? 1 : 0;
+        const sc = hit * 10 + statHit * 3 + (L.bestScore(p) || 0) / 100;
+        if (!best || sc > best.sc) best = { p, sc };
+      } catch { /* a bad stat name must not stop Ask */ }
     }
     return best && best.p;
   }
@@ -124,9 +172,9 @@
     if (ui.gl) { const gg = gameById(app, ui.gl.gameId); return gg ? analyzeGameLeg(app, gg, ui.gl) : null; }
     let p = ui.propId ? propById(app, ui.propId) : null;
     if (!p && ui.question) { p = findProp(app, ui.question); if (p) { ui.propId = p.id; ui.side = /\b(under|less)\b/i.test(ui.question) ? "under" : /\b(over|more)\b/i.test(ui.question) ? "over" : L.bestSide(p); } }
-    if (p) return analyzeProp(app, p, ui.side && p.sides[ui.side] ? ui.side : L.bestSide(p));
+    if (p) return analyzeProp(app, p, ui.side && p.sides && p.sides[ui.side] ? ui.side : L.bestSide(p));
     if (g) return { title: g.game, text: L.gameNotes(feed(app), g).slice(0, 6) };
-    return { title: "Ask", text: ["Pick a game, a suggested question, or name a player on today's board (e.g. “Embiid rebounds”)."] };
+    return boardBrief(app);
   }
 
   // ---------- what Gemini gets (same shape as desktop) ----------
@@ -208,8 +256,9 @@
     else if (ui.gl) { const gg = gameById(app, ui.gl.gameId); if (gg) c = gameContext(app, gg, ui.gl); }
     else {
       const p = ui.propId ? propById(app, ui.propId) : null;
-      if (p) c = propContext(app, p, ui.side && p.sides[ui.side] ? ui.side : L.bestSide(p));
+      if (p) c = propContext(app, p, ui.side && p.sides && p.sides[ui.side] ? ui.side : L.bestSide(p));
       else if (g) c = gameContext(app, g, null);
+      else c = boardSummary(app);
     }
     return c ? { ...c, ...base } : null;
   }
@@ -279,7 +328,8 @@
       <div class="chips wrap">${sugg.map(([id, label]) => `<button type="button" class="chip ${ui.suggest === id ? "on" : ""}" data-ask-suggest="${id}">${L.esc(label)}</button>`).join("")}</div>
       ${g ? `<h4 class="lab-h" style="margin:4px 16px">Game lines · ${L.esc(g.game)}</h4>${glButtons(g)}` : ""}
       <div class="field"><label for="ask-q">Question</label><textarea id="ask-q" rows="2" placeholder="e.g. Embiid rebounds under, or Break down PHI @ ATL">${L.esc(ui.question)}</textarea></div>
-      <div class="actions"><button type="button" class="primary" data-ask-run>Ask</button><button type="button" class="ghost" data-ask-clear>Clear</button></div>
+      <div class="actions"><button type="button" class="primary" data-ask-run>Ask</button><button type="button" class="ghost" data-ask-clear>Clear</button><button type="button" class="ghost" data-grok-copy="ask">Copy for Grok Bot</button></div>
+      <div id="ask-answer-anchor"></div>
       ${answerHtml(ui.answer)}${aiHtml()}
       ${!hasKey() ? `<div class="actions"><button type="button" class="ghost" data-go="settings">Add a Gemini key</button></div>` : ""}`;
   }
@@ -291,6 +341,8 @@
     ui.answer = analyze(app);
     runAI(app, ui.answer);
     app.render();
+    const el = document.getElementById("ask-answer-anchor");
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
   }
   function onClick(t, app) {
     const d = t.dataset;
@@ -307,7 +359,21 @@
       ui.question = v ? `Break down ${v.label}: game-model chance, market line, injuries, edge` : "";
       run(app); return true;
     }
-    if ("askRun" in d) { const el = document.getElementById("ask-q"); if (el) ui.question = el.value; ui.suggest = null; ui.gl = null; if (ui.question !== ui.lastPrefill) { ui.propId = null; ui.side = null; } run(app); return true; }
+    if ("askRun" in d) {
+      const el = document.getElementById("ask-q");
+      if (el) ui.question = el.value;
+      const sug = matchSuggest(ui.question);
+      const named = sug === "injuries" ? (gameById(app, ui.gameId) || findGameInQuestion(app, ui.question)) : null;
+      if (sug === "injuries" && !named) { ui.suggest = null; ui.gl = null; }
+      else if (sug) {
+        ui.suggest = sug; ui.gl = null; ui.propId = null; ui.side = null;
+        if (sug === "injuries" && named) ui.gameId = named.id;
+      } else {
+        ui.suggest = null; ui.gl = null;
+        if (ui.question !== ui.lastPrefill) { ui.propId = null; ui.side = null; }
+      }
+      run(app); return true;
+    }
     if ("askClear" in d) { Object.assign(ui, { gameId: null, propId: null, side: null, gl: null, suggest: null, question: "", answer: null, ai: null, lastPrefill: null }); seq++; app.render(); return true; }
     if (d.askProp) {
       const i = d.askProp.lastIndexOf("|");

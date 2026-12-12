@@ -1,6 +1,6 @@
 /* Offline shell only. Never cache the private board feed or a token. */
 "use strict";
-const SHELL = "slump-app-shell-v20";
+const SHELL = "slump-app-shell-v21";
 const ASSETS = [
   "./",
   "./index.html",
@@ -37,6 +37,7 @@ const ASSETS = [
   "./js/desktop/boxgrade.js",
   "./js/desktop/liveslips-core.js",
   "./js/liveslips-host.js",
+  "./js/phone-upgrades.js",
   "./js/app.js",
   "../icons/logo_192.png",
   "../icons/logo_180.png",
