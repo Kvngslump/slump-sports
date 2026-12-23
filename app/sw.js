@@ -1,6 +1,6 @@
 /* Offline shell only. Never cache the private board feed or a token. */
 "use strict";
-const SHELL = "slump-app-shell-v20";
+const SHELL = "slump-app-shell-v21";
 const ASSETS = [
   "./",
   "./index.html",
@@ -30,6 +30,7 @@ const ASSETS = [
   "./js/throwback-host.js",
   "./js/desktop/rewind-core.js",
   "./js/desktop/rewind.js",
+  "./js/rewind-phone.js",
   "./js/desktop/glossary.js",
   "./js/rewind-host.js",
   "./js/glossary-host.js",
