@@ -21,14 +21,23 @@ EXTRA = [("Nikola Jokic", "2018-2023", "", "Med", "Med", "High"), ("Brandon Ingr
          ("Andre Iguodala", "2006-2011", "", "Med", "Elite", "Med"), ("Nikola Jokic", "2016-2021", "", "Slow", "Weak", "High")]
 
 
+def tap_pill(page, kind, i, val):
+    page.click(f"[data-rw-pill='{kind}'][data-i='{i}'][data-val='{val}']")
+
+
 def fill(page, i, row):
     n, sp, av, pace, de, mi = row
     page.fill(f"[data-rw=player][data-i='{i}']", n)
     page.fill(f"[data-rw=spanText][data-i='{i}']", sp)
     page.fill(f"[data-rw=avg][data-i='{i}']", av)
-    page.select_option(f"[data-rw=pace][data-i='{i}']", pace)
-    page.select_option(f"[data-rw=def][data-i='{i}']", de)
-    page.select_option(f"[data-rw=min][data-i='{i}']", mi)
+    tap_pill(page, "pace", i, pace)
+    tap_pill(page, "def", i, de)
+    tap_pill(page, "min", i, mi)
+
+
+def picks_value(page):
+    on = page.locator("[data-rw=picks][aria-pressed='true']")
+    return on.get_attribute("data-val")
 
 
 def n_cards(page):
@@ -49,7 +58,8 @@ def main():
         page.wait_for_selector(".rw-phone")
 
         assert n_cards(page) == 4, "starts with 4 cards"
-        assert page.locator("[data-rw=picks]").input_value() == "2", "picks default 2"
+        assert picks_value(page) == "2", "picks default 2"
+        assert page.locator("[data-rw-pill=pace]").count() == 12, "3 pace pills on 4 cards"
         for _ in range(6):
             page.click("[data-rw-add]")
         assert n_cards(page) == 10
@@ -66,7 +76,8 @@ def main():
         page.fill("[data-rw=line]", "16.5")
         for i, row in enumerate(ROUND + EXTRA):
             fill(page, i, row)
-        page.select_option("[data-rw=picks]", "3")
+        page.click("[data-rw=picks][data-val='3']")
+        page.wait_for_selector(".rw-results .rw-badge", timeout=20000)
         page.click("[data-rw-go]")
         page.wait_for_selector(".rw-results", timeout=20000)
         badges = page.locator(".rw-results .rw-badge").all_inner_texts()
@@ -84,7 +95,7 @@ def main():
         page.goto(BASE + "#/rewind")
         page.wait_for_selector(".rw-phone")
         assert n_cards(page) == 10
-        assert page.locator("[data-rw=picks]").input_value() == "3"
+        assert picks_value(page) == "3"
         assert page.locator("[data-rw=player][data-i='0']").input_value() == "Brandon Ingram"
 
         # back down to 2 cards
@@ -96,9 +107,28 @@ def main():
         # old saved entries (4 cards, no picks) still load
         page.evaluate("() => localStorage.setItem('slump.rewind', JSON.stringify({line: '16.5', cards: [1,2,3,4].map(() => ({player: 'Kevin Martin', spanText: '2005-2010', avg: '', pace: '', def: '', min: ''}))}))")
         page.reload()
+        page.evaluate("() => { window.__rwFixtureUrl = './.local/rewind.json.gz'; }")
         page.goto(BASE + "#/rewind")
         page.wait_for_selector(".rw-phone")
-        assert n_cards(page) == 4 and page.locator("[data-rw=picks]").input_value() == "2"
+        assert n_cards(page) == 4 and picks_value(page) == "2"
+
+        # shorthand span + live ranking without a Rank tap, then New round keeps count and picks
+        page.fill("[data-rw=line]", "16.5")
+        page.fill("[data-rw=player][data-i='0']", "Durant")
+        page.fill("[data-rw=spanText][data-i='0']", "10-15")
+        page.locator("[data-rw=spanText][data-i='0']").blur()
+        page.fill("[data-rw=player][data-i='1']", "Aldridge")
+        page.fill("[data-rw=spanText][data-i='1']", "10-15")
+        page.wait_for_selector(".rw-sticky .rw-badge", timeout=20000)
+        assert page.locator("[data-rw=spanText][data-i='0']").input_value() == "2010-2015"
+        page.click("[data-rw=picks][data-val='3']")
+        page.click("[data-rw-add]")
+        assert n_cards(page) == 5
+        page.click("[data-rw-new]")
+        assert n_cards(page) == 5
+        assert picks_value(page) == "3"
+        assert page.locator("[data-rw=line]").input_value() == ""
+        assert page.locator("[data-rw=player][data-i='0']").input_value() == ""
 
         wide = page.evaluate("() => document.documentElement.scrollWidth")
         assert wide <= 390, f"horizontal scroll: {wide}"

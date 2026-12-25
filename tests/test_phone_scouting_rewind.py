@@ -63,15 +63,18 @@ def main():
             page.fill(f"[data-rw=player][data-i='{i}']", n)
             page.fill(f"[data-rw=spanText][data-i='{i}']", sp)
             page.fill(f"[data-rw=avg][data-i='{i}']", av)
-            page.select_option(f"[data-rw=pace][data-i='{i}']", pace)
-            page.select_option(f"[data-rw=def][data-i='{i}']", de)
-            page.select_option(f"[data-rw=min][data-i='{i}']", mi)
+            page.click(f"[data-rw-pill=pace][data-i='{i}'][data-val='{pace}']")
+            page.click(f"[data-rw-pill=def][data-i='{i}'][data-val='{de}']")
+            page.click(f"[data-rw-pill=min][data-i='{i}'][data-val='{mi}']")
         shot(page, "rewind-form.png", full=True)
+        page.wait_for_selector(".rw-results", timeout=15000)
         tap_center(page, page.locator("[data-rw-go]"))
         page.wait_for_selector(".rw-results", timeout=15000)
         text = clean(page)
-        assert text.count("Top 2") == 2 and "estimates" in text.lower() and "guesses until calibrated" in text
+        badges = page.locator(".rw-results .rw-badge").all_inner_texts()
+        assert badges == ["Top 2"] * 2 and "estimates" in text.lower() and "guesses until calibrated" in text
         assert "17/17" in text and "13/14" in text and "19/24" in text and "5/8" in text, "screenshot-round hit rates"
+        assert page.locator(".rw-sticky .rw-badge").count() == 2
         shot(page, "rewind-results.png", full=True)
 
         # Glossary

@@ -18,6 +18,11 @@ the service worker cache, or the logs.
 The app then downloads `data/desktop/feed.json.gz` from the `data` branch through the
 GitHub API — the same desktop feed the Electron app already uses.
 
+Rewind helper (More → Rewind helper) ranks Chalkboard Rewind cards on the phone.
+Pace, Opp Def. and Minutes are 1-tap pills. Rankings update live once the line and a
+card are filled. Screenshot auto-fill uses the same Gemini key as Ask (`slump.geminiKey`
+in `localStorage`); without a key, manual entry still works.
+
 ## Add to the iPhone home screen
 
 Open the `/app/` URL in Safari → Share → Add to Home Screen. The icon launches the app
